@@ -52,6 +52,10 @@
         "command": "jj_edit"
     },
     {
+        "caption": "JJ: Edit File in Revision...",
+        "command": "jj_edit_file_in_revision"
+    },
+    {
         "caption": "JJ: Rebase...",
         "command": "jj_rebase"
     },

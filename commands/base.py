@@ -4,6 +4,7 @@ import sublime
 import sublime_plugin
 
 from ..core.repo import get_repo_manager
+from ..views.revision_file import get_revision_file
 
 
 class JjCommandMixin:
@@ -36,6 +37,9 @@ class JjWindowCommand(JjCommandMixin, sublime_plugin.WindowCommand):
         """Return a file path or folder for repo detection."""
         view = self.window.active_view()
         if view is not None:
+            revision_file = get_revision_file(view)
+            if revision_file:
+                return revision_file["repo_root"]
             file_path = view.file_name()
             if file_path is not None:
                 return file_path
