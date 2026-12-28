@@ -1017,9 +1017,10 @@ class JJCli:
         """Add a workspace at the given path.
 
         The new workspace's working-copy commit shares the current
-        working-copy commit's parents.
+        working-copy commit's parents. The revision is explicit because the
+        default changed to the closest immutable ancestor in jj 0.48.
         """
-        args = ["workspace", "add", path]
+        args = ["workspace", "add", path, "-r", "@-"]
         if name:
             args.extend(["--name", name])
         self.run_async(args, _make_success_callback(callback))
