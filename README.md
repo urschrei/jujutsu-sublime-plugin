@@ -55,7 +55,7 @@ All commands are available via the command palette (Ctrl+Shift+P / Cmd+Shift+P) 
 
 ### Help
 
-"JJ: Help..." lists the commands in this package, all jj commands, and jj's guides to subjects such as revsets and templates. The documentation comes from the installed version of jj, so it matches that version and is available offline.
+"JJ: Help..." lists the commands in this package, all jj commands, and jj's guides to subjects such as revsets and templates. The documentation comes from the installed version of jj, so it matches that version and is available offline. A panel shows the highlighted entry; select it to open it in a tab.
 
 ### Running Commands Across a Stack
 

@@ -50,6 +50,40 @@ class HelpEntry:
         )
 
 
+class HelpPreview:
+    """An output panel that shows the highlighted entry of the list.
+
+    The panel is opened before the list, because a panel that opens later
+    could take the focus and close the list.
+    """
+
+    NAME = "jj_help"
+
+    def __init__(self, window):
+        self.window = window
+        self.previous_panel = window.active_panel()
+        self.panel = window.create_output_panel(self.NAME)
+        self.panel.assign_syntax(MARKDOWN_SYNTAX)
+        self.panel.settings().update(
+            {"word_wrap": True, "gutter": False, "scroll_past_end": False}
+        )
+        window.run_command("show_panel", {"panel": f"output.{self.NAME}"})
+
+    def show(self, text):
+        self.panel.run_command("jj_log_view_replace", {"content": text})
+        self.panel.sel().clear()
+        self.panel.set_viewport_position((0, 0), False)
+
+    def close(self):
+        """Close the panel, and reopen the one that it replaced."""
+        if self.window.active_panel() == f"output.{self.NAME}":
+            if self.previous_panel:
+                self.window.run_command("show_panel", {"panel": self.previous_panel})
+            else:
+                self.window.run_command("hide_panel")
+        self.window.destroy_output_panel(self.NAME)
+
+
 class JjHelpCommand(JjWindowCommand):
     """Show the documentation of a command or a guide."""
 
@@ -102,13 +136,37 @@ class JjHelpCommand(JjWindowCommand):
         return entries
 
     def _select_entry(self, entries):
+        preview = HelpPreview(self.window)
+        highlighted = None
+
+        def show_preview(entry):
+            # A guide can arrive after another entry is highlighted
+            if entry is highlighted:
+                preview.show(entry.text)
+
+        def on_highlight(idx):
+            nonlocal highlighted
+            highlighted = entries[idx] if idx >= 0 else None
+            if highlighted:
+                self._load(highlighted, show_preview, report_errors=False)
+
+        def on_select(idx):
+            nonlocal highlighted
+            highlighted = None
+            preview.close()
+            if idx >= 0:
+                self._load(entries[idx], self._open)
+
+        # Fill the panel in case the initial highlight is not reported
+        on_highlight(0 if entries else -1)
         self.window.show_quick_panel(
             [entry.build_quick_panel_item() for entry in entries],
-            lambda idx: self._load(entries[idx], self._open) if idx >= 0 else None,
+            on_select,
+            on_highlight=on_highlight,
             placeholder="Show help for a command or a guide",
         )
 
-    def _load(self, entry, callback):
+    def _load(self, entry, callback, report_errors=True):
         """Call back with the entry once its text is available."""
         if entry.text is not None:
             callback(entry)
@@ -118,7 +176,7 @@ class JjHelpCommand(JjWindowCommand):
             if success:
                 entry.text = text_or_error
                 callback(entry)
-            else:
+            elif report_errors:
                 self.show_error(f"Failed to get the guide: {text_or_error}")
 
         self.cli.get_guide(entry.guide, on_guide)
