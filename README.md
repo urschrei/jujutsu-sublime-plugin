@@ -304,4 +304,4 @@ These are convenient bindings for the most common operations. Copy whichever you
 
 ## Licence
 
-Blue Oak Model Licence 1.0.0 - See [LICENCE](LICENCE) for details.
+Blue Oak Model Licence 1.0.0 - See [LICENSE](LICENSE) for details.

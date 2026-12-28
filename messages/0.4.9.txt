@@ -1,0 +1,48 @@
+Jujutsu 0.4.9
+=============
+
+Divergent Changes, Workspaces, and Editing Files in Other Revisions
+
+This release requires jj 0.38 or later. Some commands require a later
+version, as noted below.
+
+Changes
+-------
+
+- "JJ: Edit File in Revision..." opens a file from any mutable change in
+  a tab, without checking the change out. Each save writes the file to
+  the change and rebases its descendants. Requires jj 0.46 or later.
+
+- Divergent changes are marked in the log view, the pickers, and the
+  status bar, and commands now work on them. "JJ: Converge (Resolve
+  Divergence)..." combines the versions of a divergent change (jj 0.45
+  or later), or keeps one of them.
+
+- "JJ: Workspace List" can open a workspace in its own window. Requires
+  jj 0.40 or later.
+
+- "JJ: Workspace Remove (Delete Directory)..." removes a workspace and
+  deletes its directory. Requires jj 0.46 or later.
+
+- "JJ: Split Change..." and the squash commands ask for descriptions in
+  Sublime Text, and no longer open the text editor configured in jj.
+
+- "JJ: Quick Squash" keeps the parent's description if it has one. The
+  description of the squashed change is discarded.
+
+Fixes
+-----
+
+- "JJ: Workspace Add..." creates the workspace on the current change's
+  parents again. The default changed in jj 0.48.
+
+- "JJ: Undo Last Operation" offers to undo an operation from another
+  workspace, which jj 0.46 and later refuse by default.
+
+- The push commands ask for confirmation if git.confirm-before-push is
+  set. They previously reported success without pushing.
+
+- Commands work in windows that have a folder but no open file.
+
+For documentation and source code:
+https://github.com/urschrei/SublimeJJ
