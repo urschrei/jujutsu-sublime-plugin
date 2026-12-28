@@ -26,4 +26,4 @@ Hunks are colour-coded: green when fully selected, yellow when partially
 selected. Diff lines are coloured green (+) and red (-) for easy scanning.
 
 For documentation and source code:
-https://github.com/urschrei/SublimeJJ
+https://github.com/urschrei/jujutsu-sublime-plugin

@@ -1,0 +1,23 @@
+Jujutsu 0.4.10
+==============
+
+Documentation for jj Commands
+
+Changes
+-------
+
+- "JJ: Help..." shows jj's documentation for the commands in this
+  package, all other jj commands, and jj's guides to subjects such as
+  revsets and templates. A panel previews the highlighted topic; select
+  it to open it in a tab. The documentation comes from the installed
+  version of jj.
+
+Fixes
+-----
+
+- The "jj_path" setting is used. It was previously ignored, so if you
+  have set it, check that the path is correct. The path can start
+  with "~".
+
+For documentation and source code:
+https://github.com/urschrei/jujutsu-sublime-plugin

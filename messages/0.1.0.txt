@@ -31,4 +31,4 @@ Git integration:
   - Push with automatic bookmark creation and GitHub PR URL detection
 
 For documentation and source code:
-https://github.com/urschrei/SublimeJJ
+https://github.com/urschrei/jujutsu-sublime-plugin
