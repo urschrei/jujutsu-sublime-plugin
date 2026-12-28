@@ -1,5 +1,6 @@
 """Status bar integration for jj."""
 
+from ..core.formatting import base_change_id
 from ..core.repo import get_repo_manager
 
 
@@ -23,7 +24,7 @@ def update_status_bar(view):
         view.erase_status("jj")
         return
 
-    def on_status_info(info, conflicted):
+    def on_status_info(info, conflicted, divergent):
         if info is None:
             view.erase_status("jj")
             return
@@ -38,6 +39,8 @@ def update_status_bar(view):
             markers += " (empty)"
         if info.has_conflict:
             markers += " (conflict)"
+        if info.is_divergent:
+            markers += " (divergent)"
         status = f"jj: {info.change_id}{markers} - {desc}"
 
         # Conflicts elsewhere in the repo (the working copy is already
@@ -46,6 +49,13 @@ def update_status_bar(view):
         if others:
             noun = "change" if len(others) == 1 else "changes"
             status += f" | {len(others)} conflicted {noun}"
+
+        # A divergent change has several commits; count it once
+        current_id = base_change_id(info.change_id)
+        others = {base_change_id(c.change_id) for c in divergent} - {current_id}
+        if others:
+            noun = "change" if len(others) == 1 else "changes"
+            status += f" | {len(others)} divergent {noun}"
 
         view.set_status("jj", status)
 

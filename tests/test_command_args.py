@@ -220,12 +220,12 @@ class TestGetStatusInfo:
 
         self.cli.run_async = capture_run_async
 
-    def test_revset_includes_working_copy_and_conflicts(self):
+    def test_revset_includes_changes_needing_attention(self):
         """The query covers @ and conflicted mutable changes."""
         self.cli.get_status_info(callback=lambda *args: None)
         assert self.captured_args[0] == "log"
         revset = self.captured_args[self.captured_args.index("-r") + 1]
-        assert revset == "@ | (mutable() & conflicts())"
+        assert revset == "@ | (mutable() & (conflicts() | divergent()))"
 
 
 class TestOpLog:

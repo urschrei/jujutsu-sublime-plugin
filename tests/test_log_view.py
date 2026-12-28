@@ -57,6 +57,14 @@ class TestBuildLineMap(TestCase):
         self.assertEqual(line_map[0], "kwwrurty")
         self.assertEqual(line_map[1], "kwwrurty")
 
+    def test_divergent_changes_keep_their_offset(self):
+        """The commits of a divergent change are separate entries."""
+        graph = "@  kwwrurty/1  mine\n│ ○  kwwrurty/0  theirs\n├─╯\n"
+        line_map = _build_line_map(graph, {"kwwrurty/0", "kwwrurty/1"})
+
+        self.assertEqual(line_map[0], "kwwrurty/1")
+        self.assertEqual(line_map[1], "kwwrurty/0")
+
     def test_merge_graph_lines_are_handled(self):
         """Graph-only connector lines inherit the previous entry."""
         graph = "@    kwwrurty  merge change\n├─╮\n│ ○  puzzpqxk  side branch\n"

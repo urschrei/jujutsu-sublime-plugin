@@ -3,11 +3,16 @@
 import re
 
 # A log view header line consists of graph symbols followed by an
-# 8-character change id and two spaces. Change ids only use the letters
+# 8-character change id, an offset if it is divergent, and two spaces. Change ids only use the letters
 # k-z. Candidate matches are validated against the set of ids actually
 # present in the log, which rules out description text that happens to
 # look like an id.
-LOG_HEADER_RE = re.compile(r"^[^0-9A-Za-z]*([k-z]{8})(?=\s{2})")
+LOG_HEADER_RE = re.compile(r"^[^0-9A-Za-z]*([k-z]{8}(?:/\d+)?)(?=\s{2})")
+
+
+def base_change_id(change_id):
+    """Return a change id without the offset of a divergent change."""
+    return change_id.split("/")[0]
 
 
 def build_log_line_map(content, valid_ids):

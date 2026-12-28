@@ -12,7 +12,7 @@ Jujutsu provides status bar information and jj commands accessible via the comma
 ## Requirements
 
 - Sublime Text 4
-- [Jujutsu](https://github.com/martinvonz/jj) installed and available in PATH (or configured via settings)
+- [Jujutsu](https://github.com/martinvonz/jj) 0.38 or later, installed and available in PATH (or configured via settings). Some commands require a later version, as noted below
 
 ## Installation
 
@@ -96,6 +96,10 @@ Both operations are recorded in the operation log, so they can be undone with "J
 | **JJ: Conflicted Files** | List conflicted files in the working copy; selecting one opens it at the first conflict marker |
 
 The status bar also flags conflicts: the current change gets a `(conflict)` marker, and a count of other conflicted mutable changes is appended when present.
+
+### Divergent Changes
+
+A change is divergent if several visible commits have its change ID, for example after it is rewritten in two workspaces at the same time. Each commit is shown with its offset, such as `kyqyomlr/0`, and a `divergent` marker, and all commands act on the selected commit only. The status bar shows a count of divergent mutable changes.
 
 ### Log View
 
