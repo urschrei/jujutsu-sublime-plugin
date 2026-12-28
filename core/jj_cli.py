@@ -104,6 +104,17 @@ class WorkspaceInfo:
     path: str = ""  # Recorded directory; it may have been moved or deleted
     is_current: bool = False
 
+    @property
+    def is_removable(self):
+        """Whether jj can remove the workspace from outside it.
+
+        The main workspace contains the repository; the others have a file
+        that refers to it.
+        """
+        return not self.is_current and os.path.isfile(
+            os.path.join(self.path, ".jj", "repo")
+        )
+
 
 @dataclass
 class FileMatch:
@@ -1241,6 +1252,28 @@ class JJCli:
         """Stop tracking one or more workspaces' working-copy commits."""
         args = ["workspace", "forget"] + list(names)
         self.run_async(args, _make_success_callback(callback))
+
+    # Large build directories can take minutes to delete, and jj must not be
+    # stopped halfway
+    WORKSPACE_REMOVE_TIMEOUT = 1800
+
+    def workspace_remove(self, name, callback):
+        """Remove a workspace and delete its directory (jj 0.46 or later).
+
+        jj first saves the working copy in a commit, without ignored files.
+        """
+
+        def on_result(result):
+            if "unrecognized subcommand" in result.stderr:
+                callback(False, "This requires jj 0.46 or later")
+            else:
+                callback(result.success, "" if result.success else result.stderr)
+
+        self.run_async(
+            ["workspace", "remove", name],
+            on_result,
+            timeout=self.WORKSPACE_REMOVE_TIMEOUT,
+        )
 
     def workspace_rename(self, new_name, callback):
         """Rename the current workspace."""

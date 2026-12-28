@@ -144,11 +144,14 @@ Workspaces are additional working copies attached to the same repository, each w
 |---------|-------------|
 | **JJ: Workspace List** | List workspaces; the selected one can be opened in its own window, or its working-copy diff shown (requires jj 0.40 or later) |
 | **JJ: Workspace Add...** | Create a workspace (shares the current change's parents) and open it in a new window |
-| **JJ: Workspace Forget...** | Stop tracking one or more workspaces (multi-select) |
+| **JJ: Workspace Forget...** | Stop tracking one or more workspaces (multi-select); their directories are kept |
+| **JJ: Workspace Remove (Delete Directory)...** | Remove a workspace and delete its directory, with confirmation (requires jj 0.46 or later) |
 | **JJ: Workspace Rename** | Rename the current workspace |
 | **JJ: Workspace Update Stale** | Update this working copy after another workspace has rewritten it |
 
-jj records the directory of a workspace when it is created. A workspace that has since been moved is listed as "directory not found" and cannot be opened.
+jj records the directory of a workspace when it is created. A workspace that has since been moved is listed as "directory not found" and cannot be opened or removed; use "JJ: Workspace Forget..." instead.
+
+Before "JJ: Workspace Remove (Delete Directory)..." deletes a directory, jj saves the working copy in a commit. Ignored files are not saved. The current workspace and the main workspace, which contains the repository, are not offered.
 
 ### Bookmark Management
 
@@ -268,6 +271,7 @@ These are convenient bindings for the most common operations. Copy whichever you
 - `jj_workspace_list`
 - `jj_workspace_add`
 - `jj_workspace_forget`
+- `jj_workspace_remove`
 - `jj_workspace_rename`
 - `jj_workspace_update_stale`
 - `jj_pull_retrunk`

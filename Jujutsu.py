@@ -89,6 +89,7 @@ from .commands.workspace_commands import (  # noqa: F401
     JjWorkspaceAddCommand,
     JjWorkspaceForgetCommand,
     JjWorkspaceListCommand,
+    JjWorkspaceRemoveCommand,
     JjWorkspaceRenameCommand,
     JjWorkspaceUpdateStaleCommand,
 )

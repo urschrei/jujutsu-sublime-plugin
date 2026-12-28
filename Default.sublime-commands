@@ -160,6 +160,10 @@
         "command": "jj_workspace_forget"
     },
     {
+        "caption": "JJ: Workspace Remove (Delete Directory)...",
+        "command": "jj_workspace_remove"
+    },
+    {
         "caption": "JJ: Workspace Rename",
         "command": "jj_workspace_rename"
     },
