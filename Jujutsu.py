@@ -110,7 +110,7 @@ from .listeners.split_events import (  # noqa: F401
 from .views.revision_file import delete_old_files
 
 # Plugin version
-__version__ = "0.4.8"
+__version__ = "0.4.9"
 
 
 def plugin_loaded():
