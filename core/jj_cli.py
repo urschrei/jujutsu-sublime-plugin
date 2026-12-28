@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shlex
@@ -640,6 +641,35 @@ class JJCli:
             ["log", "-r", revision, "--no-graph", "-T", "description"], on_result
         )
 
+    def get_descriptions(self, callback, revisions):
+        """Get the non-empty descriptions of the given revisions.
+
+        Callback receives (success, descriptions_or_error), with ancestors
+        before descendants.
+        """
+
+        def on_result(result):
+            if not result.success:
+                callback(False, result.stderr)
+                return
+            descriptions = [
+                json.loads(line).strip() for line in result.stdout.splitlines() if line
+            ]
+            callback(True, [text for text in descriptions if text])
+
+        self.run_async(
+            [
+                "log",
+                "-r",
+                " | ".join(revisions),
+                "--reversed",
+                "--no-graph",
+                "-T",
+                'description.escape_json() ++ "\\n"',
+            ],
+            on_result,
+        )
+
     def get_log(self, callback, revset="::", limit=50, paths=None):
         """Get commit log, optionally restricted to the given paths."""
 
@@ -713,9 +743,16 @@ class JJCli:
         """Commit current change (describe + new)."""
         self.run_async(["commit", "-m", message], _make_success_callback(callback))
 
-    def squash(self, callback):
-        """Squash current change into parent."""
-        self.run_async(["squash"], _make_success_callback(callback))
+    def squash(self, callback, use_dest_message=False):
+        """Squash current change into parent.
+
+        Without use_dest_message, jj opens a text editor if both changes
+        have a description.
+        """
+        args = ["squash"]
+        if use_dest_message:
+            args.append("--use-destination-message")
+        self.run_async(args, _make_success_callback(callback))
 
     def absorb(self, callback, from_rev=None):
         """Absorb changes into ancestor commits.
@@ -728,12 +765,16 @@ class JJCli:
             args.extend(["--from", from_rev])
         self.run_async(args, _make_success_callback(callback))
 
-    def squash_flexible(self, sources, destination, use_dest_message, callback):
+    def squash_flexible(
+        self, sources, destination, use_dest_message, callback, message=None
+    ):
         """Flexible squash with multiple sources and destination.
 
         sources: list of revision IDs to squash from
         destination: revision ID to squash into
         use_dest_message: if True, discard source messages and use destination's
+        message: description of the result. Without it or use_dest_message, jj
+            opens a text editor if several of the changes have a description
         """
         args = ["squash"]
 
@@ -747,6 +788,8 @@ class JJCli:
         # Optionally discard source messages
         if use_dest_message:
             args.append("--use-destination-message")
+        elif message is not None:
+            args.append(f"--message={message}")
 
         self.run_async(args, _make_success_callback(callback))
 
@@ -1262,7 +1305,9 @@ exit 0
             diff_content, ["restore", "--interactive"], callback, reverse=True
         )
 
-    def squash_interactive(self, diff_content, source, destination, callback):
+    def squash_interactive(
+        self, diff_content, source, destination, callback, message=None
+    ):
         """Squash selected changes from source into destination.
 
         Args:
@@ -1270,12 +1315,14 @@ exit 0
             source: Source revision to squash from
             destination: Destination revision to squash into
             callback: Called with (success, error_message)
+            message: Description of the destination. Without it, jj opens a
+                text editor if the source becomes empty and both changes
+                have a description
         """
-        self._run_with_diff_editor(
-            diff_content,
-            ["squash", "--interactive", "--from", source, "--into", destination],
-            callback,
-        )
+        args = ["squash", "--interactive", "--from", source, "--into", destination]
+        if message is not None:
+            args.append(f"--message={message}")
+        self._run_with_diff_editor(diff_content, args, callback)
 
     def _parse_change_info(self, line):
         """Parse a line of template output into ChangeInfo."""

@@ -75,6 +75,30 @@ def confirm_action(window, trigger, details, placeholder, on_confirm, on_cancel)
     window.show_quick_panel(items, on_select, placeholder=placeholder)
 
 
+def prompt_squash_message(window, cli, revisions, on_message, on_cancel, on_error):
+    """Ask for the description of a squash if several revisions have one.
+
+    Calls on_message with the description, or with None if jj can choose it
+    without opening a text editor.
+    """
+
+    def on_descriptions(success, descriptions_or_error):
+        if not success:
+            on_error(descriptions_or_error)
+        elif len(descriptions_or_error) < 2:
+            on_message(None)
+        else:
+            window.show_input_panel(
+                "Description for the combined change:",
+                "\n\n".join(descriptions_or_error),
+                lambda message: on_message(message.strip()),
+                None,
+                on_cancel,
+            )
+
+    cli.get_descriptions(on_descriptions, revisions)
+
+
 def refresh_all_views(window):
     """Refresh status bar for all views in a window."""
     for view in window.views():
