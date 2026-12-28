@@ -40,13 +40,33 @@ class SelectableHunk:
     """A selectable diff hunk containing lines."""
 
     file_path: str
-    header_line: str  # @@ -10,5 +10,7 @@
+    header_line: str  # @@ -10,5 +10,7 @@ def function():
     lines: list[DiffLine] = field(default_factory=list)
     selected_lines: set[int] = field(
         default_factory=set
     )  # Set of original_index values
     view_start_line: int = 0  # Line number where hunk starts in view
     expanded: bool = False  # Whether hunk is expanded to show individual lines
+
+    @property
+    def summary(self) -> str:
+        """The hunk's new line range, and the enclosing function if known.
+
+        jj 0.46 and later add the function to the header.
+        """
+        match = HUNK_HEADER_RE.match(self.header_line)
+        if not match:
+            return ""
+
+        start = int(match.group(3))
+        count = int(match.group(4)) if match.group(4) else 1
+        if count == 1:
+            lines = f"line {start}"
+        else:
+            lines = f"lines {start}-{start + count - 1}"
+
+        function = match.group(5).strip()
+        return f"{lines} – {function}" if function else lines
 
     @property
     def is_fully_selected(self) -> bool:

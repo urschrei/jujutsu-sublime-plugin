@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from typing import TYPE_CHECKING
 
 import sublime
@@ -140,8 +139,7 @@ class SplitViewManager:
             # Numbered hunks
             for hunk_idx, hunk in enumerate(file_diff.hunks):
                 hunk_num = hunk_idx + 1
-                line_info = self._extract_line_range(hunk.header_line)
-                hunk_line = f"  Hunk {hunk_num}: {line_info}"
+                hunk_line = f"  Hunk {hunk_num}: {hunk.summary}"
                 lines.append(hunk_line)
                 hunk.view_start_line = view_line
                 view_line += 1
@@ -160,22 +158,6 @@ class SplitViewManager:
                 view_line += 1
 
         return "\n".join(lines)
-
-    def _extract_line_range(self, header: str) -> str:
-        """Extract human-readable line info from hunk header."""
-
-        match = re.match(r"@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", header)
-        if not match:
-            return ""
-
-        new_start = int(match.group(3))
-        new_count = int(match.group(4)) if match.group(4) else 1
-
-        # Show starting line and line count
-        if new_count == 1:
-            return f"line {new_start}"
-        else:
-            return f"lines {new_start}-{new_start + new_count - 1}"
 
     def _render_all_phantoms(self) -> None:
         """Render all phantoms (headers, line indicators, help bar)."""
