@@ -838,3 +838,27 @@ class TestPushConfirmation:
             "Changes to push to origin:",
             "Move forward bookmark main from 4555b8532f9d to 9bfe15f0c1aa",
         ]
+
+
+class TestSplit:
+    """Tests for split_with_diff argument building."""
+
+    def setup_method(self):
+        """Set up test fixtures."""
+        self.cli = JJCli("/tmp/fake-repo")
+        self.captured = None
+
+        def capture_editor(diff_content, jj_args, callback):
+            self.captured = (diff_content, jj_args)
+
+        self.cli._run_with_diff_editor = capture_editor
+
+    def test_message_is_passed(self):
+        """The message is one argument, so a leading dash is accepted."""
+        self.cli.split_with_diff("some diff", "- a list", lambda *args: None)
+        assert self.captured == ("some diff", ["split", "--message=- a list"])
+
+    def test_empty_message_is_passed(self):
+        """An empty message is still passed, so no text editor opens."""
+        self.cli.split_with_diff("some diff", "", lambda *args: None)
+        assert self.captured == ("some diff", ["split", "--message="])

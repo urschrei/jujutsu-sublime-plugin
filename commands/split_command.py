@@ -56,6 +56,20 @@ class JjSplitCommand(JjWindowCommand):
             self.show_error(str(e))
 
     def _on_split_complete(self, filtered_diff: str) -> None:
+        """Ask for a description of the selected changes, then split."""
+
+        def on_description(success: bool, text: str) -> None:
+            self.window.show_input_panel(
+                "Description for the selected changes:",
+                text.strip() if success else "",
+                lambda message: self._split(filtered_diff, message.strip()),
+                None,
+                self._on_split_cancel,
+            )
+
+        self.cli.get_description(on_description)
+
+    def _split(self, filtered_diff: str, message: str) -> None:
         """Execute the split with the selected changes."""
         self.show_status("Splitting change...")
 
@@ -69,7 +83,7 @@ class JjSplitCommand(JjWindowCommand):
             else:
                 self.show_error(f"Failed to split: {error}")
 
-        self.cli.split_with_diff(filtered_diff, on_result)
+        self.cli.split_with_diff(filtered_diff, message, on_result)
 
     def _on_split_cancel(self) -> None:
         """Handle split cancellation."""
