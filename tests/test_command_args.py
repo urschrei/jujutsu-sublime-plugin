@@ -1,5 +1,6 @@
 """Tests for CLI argument building."""
 
+from core.diff_selection import is_complete_selection
 from core.jj_cli import (
     JJCli,
     JJResult,
@@ -862,3 +863,75 @@ class TestSplit:
         """An empty message is still passed, so no text editor opens."""
         self.cli.split_with_diff("some diff", "", lambda *args: None)
         assert self.captured == ("some diff", ["split", "--message="])
+
+
+class TestSquashDescriptions:
+    """Tests for squashing without opening a text editor."""
+
+    DIFF = (
+        "diff --git a/f.txt b/f.txt\n"
+        "--- a/f.txt\n"
+        "+++ b/f.txt\n"
+        "@@ -1,2 +1,3 @@\n"
+        "-old\n"
+        "+new\n"
+        "+extra\n"
+        " same\n"
+    )
+
+    def setup_method(self):
+        """Set up test fixtures."""
+        self.cli = JJCli("/tmp/fake-repo")
+        self.captured_args = None
+        self.result = JJResult(True, "", "", 0)
+
+        def fake_run_async(args, callback, **kwargs):
+            self.captured_args = args
+            callback(self.result)
+
+        self.cli.run_async = fake_run_async
+
+        def capture_editor(diff_content, jj_args, callback):
+            self.captured_args = jj_args
+
+        self.cli._run_with_diff_editor = capture_editor
+
+    def test_quick_squash_flags(self):
+        """The parent's description is kept only on request."""
+        self.cli.squash(lambda *args: None)
+        assert self.captured_args == ["squash"]
+        self.cli.squash(lambda *args: None, use_dest_message=True)
+        assert self.captured_args == ["squash", "--use-destination-message"]
+
+    def test_squash_message(self):
+        """A combined message is one argument."""
+        self.cli.squash_flexible(["a"], "b", False, lambda *args: None, message="- m")
+        assert self.captured_args[-1] == "--message=- m"
+
+    def test_interactive_squash_message(self):
+        """An interactive squash passes a message only if there is one."""
+        self.cli.squash_interactive("diff", "@", "b", lambda *args: None)
+        assert self.captured_args[-2:] == ["--into", "b"]
+        self.cli.squash_interactive("diff", "@", "b", lambda *args: None, message="m")
+        assert self.captured_args[-1] == "--message=m"
+
+    def test_descriptions_skip_empty_ones(self):
+        """Multi-line descriptions are decoded and empty ones left out."""
+        self.result = JJResult(True, '"one\\n\\nbody\\n"\n""\n"two\\n"\n', "", 0)
+        results = []
+        self.cli.get_descriptions(lambda *args: results.append(args), ["a", "b"])
+        assert results == [(True, ["one\n\nbody", "two"])]
+        assert self.captured_args[2] == "a | b"
+
+    def test_descriptions_report_errors(self):
+        """A failed query is reported."""
+        self.result = JJResult(False, "", "Error: no such revision", 1)
+        results = []
+        self.cli.get_descriptions(lambda *args: results.append(args), ["a"])
+        assert results == [(False, "Error: no such revision")]
+
+    def test_complete_selection(self):
+        """Only a selection of all changed lines empties the source."""
+        partial = self.DIFF.replace("+extra\n", "")
+        assert is_complete_selection(self.DIFF, self.DIFF)
+        assert not is_complete_selection(self.DIFF, partial)

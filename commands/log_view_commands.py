@@ -12,7 +12,7 @@ from ..views.log_view import (
     render_log_view,
 )
 from .base import JjWindowCommand
-from .helpers import KIND_ACTION, refresh_all_views
+from .helpers import KIND_ACTION, prompt_squash_message, refresh_all_views
 
 HELP_TEXT = """
 <body id="jj-log-help">
@@ -230,11 +230,20 @@ class JjLogViewSquashCommand(LogViewTextCommand):
                 else:
                     self.show_error(f"Failed to squash: {error}")
 
-            cli.squash_flexible(
-                sources=[change_id],
-                destination=f"{change_id}-",
-                use_dest_message=False,
-                callback=on_result,
+            destination = f"{change_id}-"
+            prompt_squash_message(
+                window,
+                cli,
+                [change_id, destination],
+                on_message=lambda message: cli.squash_flexible(
+                    sources=[change_id],
+                    destination=destination,
+                    use_dest_message=False,
+                    callback=on_result,
+                    message=message,
+                ),
+                on_cancel=lambda: self.show_status("Squash cancelled"),
+                on_error=lambda error: self.show_error(f"Failed to squash: {error}"),
             )
 
         window.show_quick_panel(

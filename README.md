@@ -69,9 +69,9 @@ Both operations are recorded in the operation log, so they can be undone with "J
 
 | Command | Description |
 |---------|-------------|
-| **JJ: Squash...** | Interactive squash with multi-select sources and destination picker |
+| **JJ: Squash...** | Interactive squash with multi-select sources and destination picker; asks for a description when combining messages |
 | **JJ: Squash Interactive...** | Select destination, then choose specific hunks/lines to squash (same UI as split) |
-| **JJ: Quick Squash** | Instantly squash current change into parent (no interaction, ideal for keybinding) |
+| **JJ: Quick Squash** | Instantly squash current change into parent (no interaction, ideal for keybinding); keeps the parent's description if it has one |
 | **JJ: Absorb** | Automatically move changes into ancestor commits where those lines were last modified |
 | **JJ: Absorb Interactive...** | Choose specific hunks/lines to absorb (same UI as split); requires jj 0.44 or later |
 

@@ -600,3 +600,16 @@ def _recalculate_hunk_header(original_header: str, filtered_lines: list[str]) ->
         new_part = f"+{new_start},{new_count}"
 
     return f"@@ {old_part} {new_part} @@{suffix}"
+
+
+def is_complete_selection(diff_text: str, selected_diff: str) -> bool:
+    """Check whether selected_diff contains all changed lines of diff_text."""
+
+    def changed_lines(text: str) -> int:
+        return sum(
+            hunk.selectable_count
+            for file_diff in parse_diff(text).files
+            for hunk in file_diff.hunks
+        )
+
+    return changed_lines(diff_text) == changed_lines(selected_diff)

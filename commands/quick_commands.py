@@ -5,6 +5,7 @@ import webbrowser
 
 import sublime
 
+from ..core.diff_selection import is_complete_selection
 from ..core.formatting import format_change_details
 from ..core.jj_cli import (
     is_cross_workspace_refusal,
@@ -21,6 +22,7 @@ from .helpers import (  # noqa: F401 (re-exported for backwards compatibility)
     build_change_annotations,
     build_change_quick_panel_item,
     confirm_action,
+    prompt_squash_message,
     refresh_all_views,
 )
 
@@ -333,14 +335,23 @@ class JjSquashCommand(JjWindowCommand):
         def on_select(idx):
             if idx < 0:
                 return
-            use_dest_message = idx == 1
-            self._execute_squash(use_dest_message)
+            if idx == 1:
+                self._execute_squash(use_dest_message=True)
+                return
+            prompt_squash_message(
+                self.window,
+                self.cli,
+                [*self.selected_sources, self.selected_destination.change_id],
+                on_message=lambda message: self._execute_squash(message=message),
+                on_cancel=lambda: self.show_status("Squash cancelled"),
+                on_error=lambda error: self.show_error(f"Failed to squash: {error}"),
+            )
 
         self.window.show_quick_panel(
             items, on_select, placeholder="Commit message handling"
         )
 
-    def _execute_squash(self, use_dest_message):
+    def _execute_squash(self, use_dest_message=False, message=None):
         """Execute the squash with selected options."""
         sources = list(self.selected_sources)
         dest = self.selected_destination.change_id
@@ -352,13 +363,16 @@ class JjSquashCommand(JjWindowCommand):
             else:
                 self.show_error(f"Failed to squash: {error}")
 
-        self.cli.squash_flexible(sources, dest, use_dest_message, on_result)
+        self.cli.squash_flexible(
+            sources, dest, use_dest_message, on_result, message=message
+        )
 
 
 class JjQuickSquashCommand(JjWindowCommand):
     """Squash current change into parent with no interaction.
 
-    Does nothing if the current change is empty. Designed for keybinding.
+    Keeps the parent's description if it has one. Does nothing if the
+    current change is empty. Designed for keybinding.
     """
 
     def run(self):
@@ -381,7 +395,13 @@ class JjQuickSquashCommand(JjWindowCommand):
                 else:
                     self.show_error(f"Failed to squash: {error}")
 
-            cli.squash(on_result)
+            def on_parent_descriptions(success, descriptions_or_error):
+                if not success:
+                    self.show_error(f"Failed to squash: {descriptions_or_error}")
+                    return
+                cli.squash(on_result, use_dest_message=bool(descriptions_or_error))
+
+            cli.get_descriptions(on_parent_descriptions, ["@-"])
 
         cli.get_current_change(on_change_info)
 
@@ -555,6 +575,7 @@ class JjSquashInteractiveCommand(JjWindowCommand):
 
         from ..views.split_selection import SplitViewManager
 
+        self.diff_text = diff_text
         dest_id = self.destination.change_id
         try:
             SplitViewManager(
@@ -569,6 +590,24 @@ class JjSquashInteractiveCommand(JjWindowCommand):
             self.show_error(str(e))
 
     def _on_squash_complete(self, filtered_diff: str) -> None:
+        """Squash the selected changes, asking for a description if needed.
+
+        The descriptions are only combined if the whole change is squashed.
+        """
+        if not is_complete_selection(self.diff_text, filtered_diff):
+            self._squash(filtered_diff)
+            return
+
+        prompt_squash_message(
+            self.window,
+            self.cli,
+            ["@", self.destination.change_id],
+            on_message=lambda message: self._squash(filtered_diff, message),
+            on_cancel=self._on_squash_cancel,
+            on_error=lambda error: self.show_error(f"Failed to squash: {error}"),
+        )
+
+    def _squash(self, filtered_diff: str, message: "str | None" = None) -> None:
         """Execute the squash with the selected changes."""
         dest_id = self.destination.change_id
         self.show_status(f"Squashing selected changes into {dest_id}...")
@@ -580,7 +619,9 @@ class JjSquashInteractiveCommand(JjWindowCommand):
             else:
                 self.show_error(f"Failed to squash: {error}")
 
-        self.cli.squash_interactive(filtered_diff, "@", dest_id, on_result)
+        self.cli.squash_interactive(
+            filtered_diff, "@", dest_id, on_result, message=message
+        )
 
     def _on_squash_cancel(self) -> None:
         """Handle squash cancellation."""
