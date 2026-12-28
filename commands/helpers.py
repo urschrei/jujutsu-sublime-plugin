@@ -59,8 +59,13 @@ def build_change_quick_panel_item(
     )
 
 
-def confirm_action(window, trigger, details, placeholder, on_confirm, on_cancel):
-    """Ask for confirmation of an action in a quick panel."""
+def confirm_action(
+    window, trigger, details, placeholder, on_confirm, on_cancel, irreversible=False
+):
+    """Ask for confirmation of an action in a quick panel.
+
+    Cancel is preselected if the action is irreversible.
+    """
     items = [
         sublime.QuickPanelItem(trigger=trigger, details=details, kind=KIND_ACTION),
         sublime.QuickPanelItem(
@@ -74,7 +79,12 @@ def confirm_action(window, trigger, details, placeholder, on_confirm, on_cancel)
         else:
             on_cancel()
 
-    window.show_quick_panel(items, on_select, placeholder=placeholder)
+    window.show_quick_panel(
+        items,
+        on_select,
+        selected_index=1 if irreversible else 0,
+        placeholder=placeholder,
+    )
 
 
 def prompt_squash_message(window, cli, revisions, on_message, on_cancel, on_error):

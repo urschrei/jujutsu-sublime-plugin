@@ -7,7 +7,12 @@ import sublime
 
 from ..views.diff_view import show_diff_view
 from .base import JjWindowCommand
-from .helpers import KIND_ACTION, KIND_WORKING_COPY, refresh_all_views
+from .helpers import (
+    KIND_ACTION,
+    KIND_WORKING_COPY,
+    confirm_action,
+    refresh_all_views,
+)
 
 
 def open_workspace_window(path):
@@ -236,6 +241,57 @@ class JjWorkspaceForgetCommand(JjWindowCommand):
                 self.show_error(f"Failed to forget workspaces: {error}")
 
         self.cli.workspace_forget(names, on_result)
+
+
+class JjWorkspaceRemoveCommand(JjWindowCommand):
+    """Remove a workspace and delete its directory (with confirmation)."""
+
+    def run(self):
+        cli = self.get_cli()
+        if cli is None:
+            return
+
+        self.cli = cli
+
+        def on_workspaces(workspaces):
+            removable = [ws for ws in workspaces if ws.is_removable]
+            if not removable:
+                self.show_status("No other workspaces to remove")
+                return
+
+            self.window.show_quick_panel(
+                [build_workspace_quick_panel_item(ws) for ws in removable],
+                lambda idx: self._confirm(removable[idx]) if idx >= 0 else None,
+                placeholder="Select workspace to remove",
+            )
+
+        cli.workspace_list(on_workspaces)
+
+    def _confirm(self, workspace):
+        confirm_action(
+            self.window,
+            trigger=f"Delete {workspace.path}",
+            details=[
+                "The working copy is saved in a commit first",
+                "Ignored files, such as build output, are lost",
+            ],
+            placeholder=f"Remove workspace {workspace.name} and its directory?",
+            on_confirm=lambda: self._remove(workspace),
+            on_cancel=lambda: self.show_status("Remove cancelled"),
+            irreversible=True,
+        )
+
+    def _remove(self, workspace):
+        self.show_status(f"Removing workspace {workspace.name}...")
+
+        def on_result(success, error):
+            if success:
+                self.show_status(f"Removed workspace {workspace.name}")
+                refresh_all_views(self.window)
+            else:
+                self.show_error(f"Failed to remove workspace: {error}")
+
+        self.cli.workspace_remove(workspace.name, on_result)
 
 
 class JjWorkspaceRenameCommand(JjWindowCommand):

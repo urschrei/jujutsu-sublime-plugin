@@ -467,6 +467,24 @@ class TestOperations:
         assert os.path.samefile(workspaces[1].path, tmp_path / "ws2")
         assert stack.call(stack.cli.workspace_forget, ["ws2"]) == (True, "")
 
+    def test_remove_workspace(self, stack, tmp_path):
+        """Unsaved files are kept in a commit; the directory is deleted."""
+        other, moved = tmp_path / "ws2", tmp_path / "moved"
+        stack.jj("workspace", "add", str(other))
+        stack.jj("workspace", "add", str(moved))
+        moved.rename(tmp_path / "elsewhere")
+        (other / "unsaved.txt").write_text("unsaved\n")
+
+        workspaces = stack.call(stack.cli.workspace_list)
+        assert [w.name for w in workspaces if w.is_removable] == ["ws2"]
+        assert stack.call(stack.cli.workspace_remove, "ws2") == (True, "")
+        assert not other.exists()
+        assert stack.show("files('unsaved.txt')", '"found"') == "found"
+
+        from_other = JJCli(str(tmp_path / "elsewhere"))
+        workspaces = stack.call(from_other.workspace_list)
+        assert not any(w.is_removable for w in workspaces)
+
     def test_undo_of_another_workspace_needs_permission(self, stack, tmp_path):
         other = tmp_path / "ws2"
         stack.jj("workspace", "add", str(other))
