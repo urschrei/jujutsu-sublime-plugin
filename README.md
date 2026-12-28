@@ -167,6 +167,8 @@ Requires jj 0.44 or later (tags are tracked like bookmarks).
 | **JJ: Git Fetch** | Fetch from the default remote |
 | **JJ: Pull and Retrunk** | Fetch from default remote and rebase current stack onto trunk (requires revset aliases, see below) |
 
+If `git.confirm-before-push` is set in your jj config (jj 0.48 or later), both push commands list the pending changes and ask for confirmation.
+
 #### Pull and Retrunk
 
 The "Pull and Retrunk" command runs `jj git fetch` followed by `jj rebase -d trunk() -s roots(trunk()..stack(@))`. This requires the following revset aliases in your jj config:

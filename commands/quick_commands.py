@@ -6,7 +6,11 @@ import webbrowser
 import sublime
 
 from ..core.formatting import format_change_details
-from ..core.jj_cli import is_cross_workspace_refusal
+from ..core.jj_cli import (
+    is_cross_workspace_refusal,
+    is_push_unconfirmed,
+    pending_push_changes,
+)
 from .base import JjWindowCommand
 from .helpers import (  # noqa: F401 (re-exported for backwards compatibility)
     DEFAULT_LOG_LIMIT,
@@ -856,11 +860,24 @@ class JjGitFetchCommand(JjWindowCommand):
         cli.git_fetch(on_result)
 
 
+def confirm_push(command, output, on_confirm):
+    """Show the pending changes of a push and ask whether to continue."""
+    confirm_action(
+        command.window,
+        trigger="Push",
+        details=[html.escape(line) for line in pending_push_changes(output)],
+        placeholder="git.confirm-before-push is set. Push these changes?",
+        on_confirm=on_confirm,
+        on_cancel=lambda: command.show_status("Push cancelled"),
+    )
+
+
 class JjGitPushCommand(JjWindowCommand):
     """Push all tracked bookmarks pointing to ancestors of @.
 
     If the push is refused because of unresolved conflicts, offers a
-    confirmed retry with --allow-conflicts (jj 0.44 or later).
+    confirmed retry with --allow-conflicts (jj 0.44 or later). Asks for
+    confirmation when git.confirm-before-push requires it (jj 0.48).
     """
 
     def run(self):
@@ -869,18 +886,31 @@ class JjGitPushCommand(JjWindowCommand):
             return
 
         self.cli = cli
-        self.show_status("Pushing...")
+        self._push()
+
+    def _push(self, allow_conflicts=False, confirmed=False):
+        self.show_status(
+            "Pushing with --allow-conflicts..." if allow_conflicts else "Pushing..."
+        )
 
         def on_result(success, message):
             if success:
                 self.show_status(message)
                 refresh_all_views(self.window)
-            elif "conflict" in message.lower():
+            elif is_push_unconfirmed(message):
+                confirm_push(
+                    self,
+                    message,
+                    lambda: self._push(allow_conflicts=allow_conflicts, confirmed=True),
+                )
+            elif not allow_conflicts and "conflict" in message.lower():
                 self._offer_conflict_retry(message)
             else:
                 self.show_error(f"Failed to push: {message}")
 
-        cli.git_push(on_result)
+        self.cli.git_push(
+            on_result, allow_conflicts=allow_conflicts, confirmed=confirmed
+        )
 
     def _offer_conflict_retry(self, error):
         """Offer to retry the push with --allow-conflicts."""
@@ -890,16 +920,7 @@ class JjGitPushCommand(JjWindowCommand):
                 self.show_status("Push cancelled")
                 return
 
-            self.show_status("Pushing with --allow-conflicts...")
-
-            def on_result(success, message):
-                if success:
-                    self.show_status(message)
-                    refresh_all_views(self.window)
-                else:
-                    self.show_error(f"Failed to push: {message}")
-
-            self.cli.git_push(on_result, allow_conflicts=True)
+            self._push(allow_conflicts=True)
 
         first_line = error.strip().split("\n")[0]
         self.window.show_quick_panel(
@@ -1686,7 +1707,7 @@ class JjGitPushChangeCommand(JjWindowCommand):
         # Only show mutable changes - can't push immutable commits
         self.cli.get_log(on_log, revset="mutable()", limit=DEFAULT_LOG_LIMIT)
 
-    def _execute_push(self, change):
+    def _execute_push(self, change, confirmed=False):
         """Execute the push and handle result."""
 
         def on_result(success, error, bookmark_name, pr_url):
@@ -1703,10 +1724,14 @@ class JjGitPushChangeCommand(JjWindowCommand):
                 # If we have a PR URL, offer to open it
                 if pr_url:
                     self._offer_open_pr(pr_url, bookmark_name)
+            elif is_push_unconfirmed(error):
+                confirm_push(
+                    self, error, lambda: self._execute_push(change, confirmed=True)
+                )
             else:
                 self.show_error(f"Failed to push: {error}")
 
-        self.cli.git_push_change(change.change_id, on_result)
+        self.cli.git_push_change(change.change_id, on_result, confirmed=confirmed)
 
     def _offer_open_pr(self, pr_url, bookmark_name):
         """Offer to open the PR creation URL."""

@@ -1,6 +1,12 @@
 """Tests for CLI argument building."""
 
-from core.jj_cli import JJCli, is_cross_workspace_refusal
+from core.jj_cli import (
+    JJCli,
+    JJResult,
+    is_cross_workspace_refusal,
+    is_push_unconfirmed,
+    pending_push_changes,
+)
 
 
 class TestSquashFlexible:
@@ -768,3 +774,67 @@ class TestUndo:
     def test_other_errors_are_not_refusals(self):
         """Unrelated undo failures are not offered a retry."""
         assert not is_cross_workspace_refusal("Error: Cannot undo root operation")
+
+
+class TestPushConfirmation:
+    """Tests for pushes stopped by git.confirm-before-push."""
+
+    # jj 0.48 output when no terminal is available; the exit code is 0
+    UNCONFIRMED = (
+        "Changes to push to origin:\n"
+        "  Move forward bookmark main from 4555b8532f9d to 9bfe15f0c1aa\n"
+        "Continue? (yN): n\n"
+        "Aborting; nothing was changed.\n"
+    )
+
+    def setup_method(self):
+        """Set up test fixtures."""
+        self.cli = JJCli("/tmp/fake-repo")
+        self.captured_args = None
+        self.stderr = self.UNCONFIRMED
+
+        def fake_run_async(args, callback, **kwargs):
+            self.captured_args = args
+            callback(JJResult(True, "", self.stderr, 0))
+
+        self.cli.run_async = fake_run_async
+
+    def test_unconfirmed_push_is_not_a_success(self):
+        """A push that jj aborted is reported as unconfirmed."""
+        results = []
+        self.cli.git_push(lambda *args: results.append(args))
+        success, message = results[0]
+        assert not success
+        assert is_push_unconfirmed(message)
+
+    def test_unconfirmed_change_push_is_not_a_success(self):
+        """The same applies when pushing a change by bookmark."""
+        results = []
+        self.cli.git_push_change("abc123", lambda *args: results.append(args))
+        success, error, bookmark_name, pr_url = results[0]
+        assert not success
+        assert is_push_unconfirmed(error)
+        assert bookmark_name is None
+        assert pr_url is None
+
+    def test_completed_push_is_a_success(self):
+        """A push without the abort message still succeeds."""
+        self.stderr = "Changes to push to origin:\n  Add bookmark main to 9bfe\n"
+        results = []
+        self.cli.git_push(lambda *args: results.append(args))
+        assert results == [(True, "Changes to push to origin:")]
+
+    def test_confirmed_overrides_the_setting(self):
+        """A confirmed push disables jj's own prompt."""
+        override = ["--config", "git.confirm-before-push=never"]
+        self.cli.git_push(lambda *args: None, allow_conflicts=True, confirmed=True)
+        assert self.captured_args == ["git", "push", "--allow-conflicts"] + override
+        self.cli.git_push_change("abc123", lambda *args: None, confirmed=True)
+        assert self.captured_args == ["git", "push", "-c", "abc123"] + override
+
+    def test_pending_changes_exclude_the_prompt(self):
+        """Only the description of the changes is shown to the user."""
+        assert pending_push_changes("Fetching config\n" + self.UNCONFIRMED) == [
+            "Changes to push to origin:",
+            "Move forward bookmark main from 4555b8532f9d to 9bfe15f0c1aa",
+        ]
