@@ -635,7 +635,7 @@ class TestWorkspaces:
     def test_workspace_add_default_name(self):
         """Without a name, jj derives it from the directory basename."""
         self.cli.workspace_add("/tmp/ws", callback=lambda *args: None)
-        assert self.captured_args == ["workspace", "add", "/tmp/ws"]
+        assert self.captured_args == ["workspace", "add", "/tmp/ws", "-r", "@-"]
 
     def test_workspace_add_explicit_name(self):
         """An explicit name is passed via --name."""
@@ -644,6 +644,8 @@ class TestWorkspaces:
             "workspace",
             "add",
             "/tmp/ws",
+            "-r",
+            "@-",
             "--name",
             "review",
         ]
