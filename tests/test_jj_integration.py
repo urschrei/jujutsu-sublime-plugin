@@ -412,7 +412,8 @@ class TestResolveDivergence:
         """An immutable version cannot be edited, so a new change is created."""
         theirs = self.versions(divergent)["theirs"]
         alias = 'revset-aliases."immutable_heads()"'
-        divergent.jj("config", "set", "--repo", alias, theirs.commit_id)
+        # Quoted, because jj reads an id that has only digits as a number
+        divergent.jj("config", "set", "--repo", alias, f'"{theirs.commit_id}"')
         versions = self.versions(divergent)
         assert versions["theirs"].is_immutable
         result = divergent.call(
