@@ -450,6 +450,27 @@ class JJCli:
         """Check whether the installed jj has a command, e.g. ["file", "edit"]."""
         self.run_async([*command, "--help"], lambda result: callback(result.success))
 
+    def get_command_docs(self, callback):
+        """Get the documentation of all jj commands, in Markdown.
+
+        Callback receives (success, markdown_or_error).
+        """
+        self._get_docs(["util", "markdown-help"], callback)
+
+    def get_guide(self, name, callback):
+        """Get one of the longer documents, such as "revsets", in Markdown.
+
+        Callback receives (success, markdown_or_error).
+        """
+        self._get_docs(["help", "--keyword", name], callback)
+
+    def _get_docs(self, args, callback):
+        def on_result(result):
+            callback(result.success, result.stdout if result.success else result.stderr)
+
+        # The working copy is irrelevant, and may be stale
+        self.run_async([*args, "--ignore-working-copy", "--no-pager"], on_result)
+
     def list_files(self, revision, callback):
         """List the files in a revision.
 

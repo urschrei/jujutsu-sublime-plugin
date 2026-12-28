@@ -204,6 +204,10 @@
         "command": "jj_converge"
     },
     {
+        "caption": "JJ: Help...",
+        "command": "jj_help"
+    },
+    {
         "caption": "Preferences: Jujutsu Settings",
         "command": "edit_settings",
         "args": {

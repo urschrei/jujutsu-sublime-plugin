@@ -15,6 +15,7 @@ import pytest
 from core import jj_cli
 from core.diff_selection import parse_diff
 from core.formatting import build_log_line_map
+from core.help import JJ_COMMANDS, parse_command_docs, parse_guides, summarise
 from core.jj_cli import JJCli
 
 pytestmark = [
@@ -521,6 +522,33 @@ class TestEditFileInRevision:
         ok, error = stack.call(stack.cli.read_file, "@", "link")
         assert not ok
         assert "not a file" in error
+
+
+class TestHelp:
+    """The documentation that jj prints."""
+
+    def test_documented_commands_exist(self, repo):
+        """This fails if jj renames or removes a command that we refer to."""
+        ok, markdown = repo.call(repo.cli.get_command_docs)
+        assert ok, markdown
+        docs = parse_command_docs(markdown)
+        names = {name for names in JJ_COMMANDS.values() for name in names}
+        assert names - set(docs) == set()
+        assert all(summarise(docs[name]) for name in names)
+
+    def test_guides(self, repo):
+        _, markdown = repo.call(repo.cli.get_command_docs)
+        guides = parse_guides(parse_command_docs(markdown))
+        assert {"revsets", "filesets", "templates"} <= set(guides)
+        for name in guides:
+            ok, text = repo.call(repo.cli.get_guide, name)
+            assert ok, text
+            assert text.startswith("# ")
+
+    def test_docs_do_not_need_a_repository(self, repo, tmp_path):
+        outside = JJCli(str(tmp_path))
+        assert repo.call(outside.get_command_docs)[0]
+        assert repo.call(outside.get_guide, "glossary")[0]
 
 
 class TestConflicts:

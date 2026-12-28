@@ -18,6 +18,7 @@ from .commands.file_commands import (  # noqa: F401
     JjFileHistoryCommand,
     JjFileSearchCommand,
 )
+from .commands.help_commands import JjHelpCommand  # noqa: F401
 from .commands.log_view_commands import (  # noqa: F401
     JjLogViewAbandonCommand,
     JjLogViewBookmarkCommand,
