@@ -188,10 +188,11 @@ Requires jj 0.44 or later (tags are tracked like bookmarks).
 |---------|-------------|
 | **JJ: Git Push (Create Bookmark)** | Push a change by creating a bookmark (`jj git push -c`), with optional GitHub PR URL detection |
 | **JJ: Git Push (Tracked Bookmarks)** | Plain `jj git push`: push all tracked bookmarks pointing to ancestors of @ |
+| **JJ: Git Push (Tag)...** | Push one tag, or the deletion of a tag, to the default remote; asks first if the tag is already there (requires jj 0.44 or later) |
 | **JJ: Git Fetch** | Fetch from the default remote |
 | **JJ: Pull and Retrunk** | Fetch from default remote and rebase current stack onto trunk (requires revset aliases, see below) |
 
-If `git.confirm-before-push` is set in your jj config (jj 0.48 or later), both push commands list the pending changes and ask for confirmation.
+If `git.confirm-before-push` is set in your jj config (jj 0.48 or later), the push commands list the pending changes and ask for confirmation.
 
 #### Pull and Retrunk
 
@@ -295,6 +296,7 @@ These are convenient bindings for the most common operations. Copy whichever you
 - `jj_bookmark_rename`
 - `jj_bookmark_list`
 - `jj_git_push_change`
+- `jj_git_push_tag`
 
 ## Jujutsu Documentation
 
