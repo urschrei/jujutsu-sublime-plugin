@@ -67,6 +67,9 @@ from .commands.restore_commands import (  # noqa: F401
     JjDiscardInteractiveCommand,
     JjRestoreFileCommand,
 )
+from .commands.revision_file_commands import (  # noqa: F401
+    JjEditFileInRevisionCommand,
+)
 from .commands.run_command import JjRunCommand  # noqa: F401
 from .commands.split_command import (  # noqa: F401
     JjSplitCancelCommand,
@@ -99,10 +102,12 @@ from .listeners.log_view_events import (  # noqa: F401
     LogViewEventListener,
     LogViewInputHandler,
 )
+from .listeners.revision_file_events import RevisionFileListener  # noqa: F401
 from .listeners.split_events import (  # noqa: F401
     SplitViewEventListener,
     SplitViewInputHandler,
 )
+from .views.revision_file import delete_old_files
 
 # Plugin version
 __version__ = "0.4.8"
@@ -111,6 +116,7 @@ __version__ = "0.4.8"
 def plugin_loaded():
     """Called when the plugin is loaded."""
     init_executor()
+    delete_old_files()
 
     settings = sublime.load_settings("Jujutsu.sublime-settings")
 

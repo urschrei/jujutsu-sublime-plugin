@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
+from typing import Any
 
 import sublime
 
@@ -30,7 +31,7 @@ class JJResult:
     """Result of a jj command execution."""
 
     success: bool
-    stdout: str
+    stdout: Any  # str, or bytes if requested with binary
     stderr: str
     returncode: int
 
@@ -123,6 +124,15 @@ class FileMatch:
     path: str
     line: int
     text: str
+
+
+@dataclass
+class FileWriteResult:
+    """Result of writing a file to a revision."""
+
+    status: str  # "saved", "changed" (by another process) or "failed"
+    content: bytes = b""  # The file in the revision, unless failed
+    message: str = ""  # The error, or a note about new conflicts
 
 
 @dataclass
@@ -255,8 +265,11 @@ class JJCli:
     # Default timeout for jj commands, in seconds
     DEFAULT_TIMEOUT = 30
 
-    def _run_sync(self, args, cwd=None, input_text=None, timeout=None):
-        """Run a jj command synchronously."""
+    def _run_sync(self, args, cwd=None, input_text=None, timeout=None, binary=False):
+        """Run a jj command synchronously.
+
+        With binary, stdout is returned as bytes.
+        """
         cmd = [self.jj_path] + args
         working_dir = cwd or self.repo_root
         timeout = timeout or self.DEFAULT_TIMEOUT
@@ -280,7 +293,7 @@ class JJCli:
             )
             return JJResult(
                 success=process.returncode == 0,
-                stdout=stdout.decode("utf-8", errors="replace"),
+                stdout=stdout if binary else stdout.decode("utf-8", errors="replace"),
                 stderr=stderr.decode("utf-8", errors="replace"),
                 returncode=process.returncode,
             )
@@ -307,12 +320,14 @@ class JJCli:
                 returncode=-1,
             )
 
-    def run_async(self, args, callback, cwd=None, input_text=None, timeout=None):
+    def run_async(
+        self, args, callback, cwd=None, input_text=None, timeout=None, binary=False
+    ):
         """Run a jj command asynchronously and call callback on main thread."""
         task_generation = _generation
 
         def execute():
-            result = self._run_sync(args, cwd, input_text, timeout)
+            result = self._run_sync(args, cwd, input_text, timeout, binary)
             if task_generation == _generation:
                 sublime.set_timeout(lambda: callback(result), 0)
 
@@ -426,6 +441,112 @@ class JJCli:
 
         self.run_async(
             ["file", "search", "--pattern", pattern, "--line-number"], on_result
+        )
+
+    def supports_command(self, command, callback):
+        """Check whether the installed jj has a command, e.g. ["file", "edit"]."""
+        self.run_async([*command, "--help"], lambda result: callback(result.success))
+
+    def list_files(self, revision, callback):
+        """List the files in a revision.
+
+        Callback receives (success, paths_or_error, changed_paths), where
+        changed_paths includes files that the revision deletes.
+        """
+
+        def on_files(files):
+            if not files.success:
+                callback(False, files.stderr, [])
+                return
+
+            def on_changed(changed):
+                callback(True, files.stdout.splitlines(), changed.stdout.splitlines())
+
+            self.run_async(["diff", "-r", revision, "--name-only"], on_changed)
+
+        self.run_async(["file", "list", "-r", revision], on_files)
+
+    def read_file(self, revision, path, callback):
+        """Read a file in a revision.
+
+        Callback receives (success, bytes_or_error).
+        """
+
+        def on_result(result):
+            if not result.success or "is not a file" in result.stderr:
+                callback(False, result.stderr)
+            else:
+                callback(True, result.stdout)
+
+        # Quoted, because special characters have a meaning in filesets
+        fileset = f"root-file:{json.dumps(path, ensure_ascii=False)}"
+        self.run_async(
+            ["file", "show", "-r", revision, fileset], on_result, binary=True
+        )
+
+    NEW_CONFLICTS_RE = re.compile(r"New conflicts appeared in (\d+) commits")
+
+    def write_file(self, change_id, path, source, base, callback):
+        """Replace a file in a change with the content of another file.
+
+        Descendants are rebased. Requires jj 0.46 or later.
+
+        Args:
+            change_id: Change to modify
+            path: File in the change, relative to the repository root
+            source: Absolute path of the file with the new content
+            base: Expected current content; nothing is written if it
+                differs. None writes unconditionally.
+            callback: Called with a FileWriteResult
+        """
+
+        def fail(error):
+            callback(FileWriteResult("failed", message=error.strip()))
+
+        def on_commit(result):
+            if not result.success:
+                fail(result.stderr)
+                return
+            # If another process rewrites the change after the check, the
+            # use of a commit id makes it divergent. No edits are lost.
+            commit_id = result.stdout
+
+            def on_current(success, content_or_error):
+                if not success:
+                    fail(content_or_error)
+                elif base is not None and content_or_error != base:
+                    callback(FileWriteResult("changed", content_or_error))
+                else:
+                    write(commit_id)
+
+            self.read_file(commit_id, path, on_current)
+
+        def write(commit_id):
+            # jj appends the path of a temporary copy to the editor command
+            copy = ["cmd", "/c", "copy", "/y"] if os.name == "nt" else ["cp"]
+            editor = json.dumps([*copy, source], ensure_ascii=False)
+            args = ["file", "edit", "-r", commit_id, "--config", f"ui.editor={editor}"]
+            self.run_async([*args, "--", path], on_written)
+
+        def on_written(result):
+            if not result.success:
+                fail(result.stderr)
+                return
+            match = self.NEW_CONFLICTS_RE.search(result.stderr)
+            message = f"new conflicts in {match.group(1)} change(s)" if match else ""
+
+            def on_content(success, content_or_error):
+                if success:
+                    callback(FileWriteResult("saved", content_or_error, message))
+                else:
+                    fail(content_or_error)
+
+            # Conflict markers include commit ids, so the stored content can
+            # differ from the source
+            self.read_file(change_id, path, on_content)
+
+        self.run_async(
+            ["log", "--no-graph", "-r", change_id, "-T", "commit_id"], on_commit
         )
 
     def annotate_file(self, path, callback):

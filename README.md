@@ -109,6 +109,15 @@ A change is divergent if several visible commits have its change ID, for example
 
 Descendants of a divergent change are often divergent too, so the command continues until none remain.
 
+### Editing a File in Another Revision
+
+"JJ: Edit File in Revision..." opens a file as it is in the selected mutable change. The change is not checked out. Requires jj 0.46 or later.
+
+- Each save writes the file to the change and rebases its descendants. "JJ: Undo Last Operation" reverts it, but does not update the tab.
+- The status bar shows which change the tab belongs to, and `NOT SAVED` if a save did not reach the change.
+- If the save causes conflicts in descendants, their number is shown.
+- If the file was changed outside the tab since it was last read, for example by another process or an undo, you can keep editing, overwrite that version, or reload it.
+
 ### Log View
 
 "JJ: Log View" opens a persistent, read-only tab showing the `jj log` graph. The view uses jj's configured default revset unless `log_view_revset` is set. The following keys act on the change under the cursor:
@@ -276,6 +285,7 @@ These are convenient bindings for the most common operations. Copy whichever you
 - `jj_workspace_update_stale`
 - `jj_pull_retrunk`
 - `jj_edit`
+- `jj_edit_file_in_revision`
 - `jj_log`
 - `jj_rebase`
 - `jj_refresh`

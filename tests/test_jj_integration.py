@@ -4,6 +4,7 @@ They catch jj releases that change a default, a template keyword, or an
 output format. Skipped if jj is not installed.
 """
 
+import json
 import os
 import shutil
 import subprocess
@@ -420,6 +421,91 @@ class TestResolveDivergence:
         assert result == (True, "")
         assert divergent.show("divergent()") == ""
         assert divergent.show("@-") == "theirs\n"
+
+
+class TestEditFileInRevision:
+    """Reading and writing files in revisions other than @."""
+
+    @pytest.fixture
+    def write(self, stack, tmp_path):
+        """Write content to a file in the "base" change."""
+        change_id = stack.change_id("@--")
+
+        def write(content, base, path="a.txt"):
+            source = tmp_path / "new"
+            source.write_bytes(content)
+            return stack.call(stack.cli.write_file, change_id, path, str(source), base)
+
+        return write
+
+    def test_supported_commands(self, repo):
+        assert repo.call(repo.cli.supports_command, ["file", "edit"])
+        assert not repo.call(repo.cli.supports_command, ["file", "missing"])
+
+    def test_list_files(self, stack):
+        result = stack.call(stack.cli.list_files, "@-")
+        assert result == (True, ["a.txt", "b.txt"], ["b.txt"])
+
+    def test_write_rebases_descendants(self, stack, write):
+        result = write(b"zero\none\ntwo\n", b"one\ntwo\n")
+        assert (result.status, result.message) == ("saved", "")
+        assert result.content == b"zero\none\ntwo\n"
+        assert stack.read("a.txt") == "zero\none\ntwo\nthree\n"
+        assert stack.show("@") == "top\n\nbody\n"
+
+    def test_one_undo_reverts_a_write(self, stack, write):
+        write(b"changed\none\ntwo\n", b"one\ntwo\n")
+        assert stack.call(stack.cli.undo) == (True, "")
+        assert stack.read("a.txt") == "one\ntwo\nthree\n"
+
+    def test_concurrent_change_is_not_overwritten(self, stack, write):
+        result = write(b"mine\n", b"an older version\n")
+        assert (result.status, result.content) == ("changed", b"one\ntwo\n")
+        assert stack.jj("file", "show", "-r", "@--", "a.txt") == "one\ntwo\n"
+        assert write(b"mine\n", None).status == "saved"
+
+    def test_new_conflicts_are_reported(self, write):
+        result = write(b"one\nTWO\n", b"one\ntwo\n")
+        assert result.message == "new conflicts in 1 change(s)"
+
+    def test_conflicted_file_can_be_saved_twice(self, stack, write, tmp_path):
+        """The markers change on each save, which is not a concurrent change."""
+        write(b"one\nTWO\n", b"one\ntwo\n")
+        stack.jj("new")
+        change_id = stack.change_id("@-")
+        source = tmp_path / "new"
+        ok, content = stack.call(stack.cli.read_file, change_id, "a.txt")
+        assert ok
+        assert b"<<<<<<<" in content
+        for line in (b"more\n", b"even more\n"):
+            source.write_bytes(content + line)
+            result = stack.call(
+                stack.cli.write_file, change_id, "a.txt", str(source), content
+            )
+            assert result.status == "saved"
+            content = result.content
+        source.write_bytes(b"one\nTWO\nthree\n")
+        stack.call(stack.cli.write_file, change_id, "a.txt", str(source), content)
+        assert stack.show("conflicts()") == ""
+
+    def test_bytes_and_special_names_are_kept(self, stack, write):
+        name = 'x [y] "z" é.txt'
+        (stack.root / name).write_bytes(b"caf\xe9\r\n")
+        stack.jj(
+            "squash",
+            "--into",
+            "@--",
+            "-u",
+            f"root-file:{json.dumps(name, ensure_ascii=False)}",
+        )
+        result = write(b"th\xe9\r\n", b"caf\xe9\r\n", path=name)
+        assert (result.status, result.content) == ("saved", b"th\xe9\r\n")
+
+    def test_symlinks_are_refused(self, stack):
+        (stack.root / "link").symlink_to("a.txt")
+        ok, error = stack.call(stack.cli.read_file, "@", "link")
+        assert not ok
+        assert "not a file" in error
 
 
 class TestConflicts:
