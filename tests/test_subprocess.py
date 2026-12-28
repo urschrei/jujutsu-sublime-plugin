@@ -1,5 +1,6 @@
 """Tests for subprocess handling in _run_sync."""
 
+import os
 import subprocess
 from unittest.mock import MagicMock, patch
 
@@ -187,3 +188,26 @@ class TestRunSyncTimeout:
 
         _, kwargs = mock_process.communicate.call_args
         assert kwargs["timeout"] == 600
+
+
+class TestJjPath:
+    """Tests for the jj_path setting."""
+
+    @staticmethod
+    def executable(monkeypatch, value):
+        """Return the executable that is run with the given setting."""
+        settings = {"jj_path": value}
+        monkeypatch.setattr("sublime.load_settings", lambda name: settings)
+        with patch("subprocess.Popen", side_effect=OSError) as popen:
+            JJCli("/tmp/fake-repo")._run_sync(["status"])
+        return popen.call_args[0][0][0]
+
+    def test_default_is_found_on_the_path(self, monkeypatch):
+        assert self.executable(monkeypatch, None) == "jj"
+
+    def test_setting_is_used(self, monkeypatch):
+        assert self.executable(monkeypatch, "/opt/bin/jj") == "/opt/bin/jj"
+
+    def test_home_directory_is_expanded(self, monkeypatch):
+        expected = os.path.expanduser("~/bin/jj")
+        assert self.executable(monkeypatch, "~/bin/jj") == expected

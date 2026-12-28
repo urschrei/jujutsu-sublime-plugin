@@ -13,6 +13,7 @@ sys.path.insert(0, str(project_root))
 # Mock sublime module before any imports
 sublime_mock = MagicMock()
 sublime_mock.set_timeout = lambda fn, delay: fn()
+sublime_mock.load_settings = lambda name: {}
 sublime_mock.KIND_ID_VARIABLE = 1
 sublime_mock.KIND_ID_FUNCTION = 2
 sublime_mock.KIND_ID_MARKUP = 3
