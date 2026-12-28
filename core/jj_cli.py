@@ -144,6 +144,31 @@ def is_cross_workspace_refusal(error):
     return "Refusing to undo" in error and "performed in workspace" in error
 
 
+# Overrides git.confirm-before-push once the user has confirmed the push
+PUSH_CONFIRMED_ARGS = ["--config", "git.confirm-before-push=never"]
+
+
+def is_push_unconfirmed(output):
+    """Check whether jj git push stopped because it needs confirmation.
+
+    With git.confirm-before-push set (jj 0.48) and no terminal, jj answers
+    its own prompt with "no" and exits successfully without pushing.
+    """
+    return "Aborting; nothing was changed." in output
+
+
+def pending_push_changes(output):
+    """Return the lines describing the changes that await confirmation."""
+    lines = []
+    for line in output.splitlines():
+        line = line.strip()
+        if line.startswith("Continue?"):
+            break
+        if lines or line.startswith("Changes to push to "):
+            lines.append(line)
+    return [line for line in lines if line]
+
+
 def _get_executor() -> ThreadPoolExecutor:
     """Get or create the thread pool executor."""
     global _executor
@@ -892,10 +917,12 @@ class JJCli:
         args = ["bookmark", "rename", old_name, new_name]
         self.run_async(args, _make_success_callback(callback))
 
-    def git_push_change(self, revision, callback):
+    def git_push_change(self, revision, callback, confirmed=False):
         """Push a change by creating a bookmark (jj git push -c).
 
-        Callback receives (success, error, bookmark_name, pr_url).
+        Callback receives (success, error, bookmark_name, pr_url). A push
+        that needs confirmation fails with an error for which
+        is_push_unconfirmed() is true; retry it with confirmed.
         """
 
         def on_result(result):
@@ -905,6 +932,10 @@ class JJCli:
             # Parse output for bookmark name
             # Format: "Creating bookmark X for revision Y"
             output = result.stdout + result.stderr
+            if is_push_unconfirmed(output):
+                callback(False, output, None, None)
+                return
+
             for line in output.split("\n"):
                 if "Creating bookmark" in line or "bookmark" in line.lower():
                     # Try to extract bookmark name
@@ -927,6 +958,8 @@ class JJCli:
             )
 
         args = ["git", "push", "-c", revision]
+        if confirmed:
+            args.extend(PUSH_CONFIRMED_ARGS)
         self.run_async(args, on_result)
 
     def fix(self, callback, source=None):
@@ -954,13 +987,15 @@ class JJCli:
         """Fetch from git remote."""
         self.run_async(["git", "fetch"], _make_success_callback(callback))
 
-    def git_push(self, callback, allow_conflicts=False):
+    def git_push(self, callback, allow_conflicts=False, confirmed=False):
         """Push all tracked bookmarks pointing to ancestors of @.
 
         Callback receives (success, message) where message is jj's summary
         line on success (e.g. which bookmarks moved) or stderr on failure.
         With allow_conflicts, commits with unresolved conflicts may be
-        pushed (jj 0.44 or later).
+        pushed (jj 0.44 or later). A push that needs confirmation fails
+        with a message for which is_push_unconfirmed() is true; retry it
+        with confirmed.
         """
 
         def on_result(result):
@@ -968,12 +1003,17 @@ class JJCli:
                 callback(False, result.stderr)
                 return
             output = (result.stderr or result.stdout).strip()
+            if is_push_unconfirmed(output):
+                callback(False, output)
+                return
             summary = output.split("\n")[0] if output else "Push complete"
             callback(True, summary)
 
         args = ["git", "push"]
         if allow_conflicts:
             args.append("--allow-conflicts")
+        if confirmed:
+            args.extend(PUSH_CONFIRMED_ARGS)
         self.run_async(args, on_result)
 
     def duplicate(self, callback, revision=None):
