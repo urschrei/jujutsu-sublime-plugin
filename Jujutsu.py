@@ -11,6 +11,7 @@ from .commands.conflict_commands import (  # noqa: F401
     JjConflictedFilesCommand,
     JjConflictsCommand,
 )
+from .commands.divergence_commands import JjConvergeCommand  # noqa: F401
 from .commands.file_commands import (  # noqa: F401
     JjAnnotateFileCommand,
     JjEvologCommand,

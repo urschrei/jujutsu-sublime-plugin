@@ -323,6 +323,105 @@ class TestDivergence:
         assert divergent.call(divergent.cli.workspace_list)[0].change_id == expected
 
 
+class TestResolveDivergence:
+    """Combining the versions of a divergent change, or keeping one."""
+
+    @staticmethod
+    def versions(repo, revset="divergent()"):
+        """Return the versions of a divergent change by description."""
+        changes = repo.call(repo.cli.get_log, revset=revset)
+        return {change.description: change for change in changes}
+
+    def test_converge_combines_compatible_versions(self, repo):
+        """One side edits the description and the other the content."""
+        repo.commit("base", a="a\n")
+        repo.write("b.txt", "b\n")
+        repo.jj("describe", "-m", "feature")
+        change_id = repo.change_id("@")
+        operation = repo.jj("op", "log", "--no-graph", "-n1", "-T", "id.short(12)")
+        repo.write("b.txt", "b\nmore\n")
+        repo.jj("status")
+        repo.jj("--at-op", operation, "describe", "-r", change_id, "-m", "better")
+        repo.jj("status")
+        assert repo.show("divergent()", '"x"') == "xx"
+
+        assert repo.call(repo.cli.converge, change_id) == (True, "")
+        assert repo.show("divergent()") == ""
+        assert repo.show(change_id) == "better\n"
+        assert repo.jj("file", "show", "-r", change_id, "b.txt") == "b\nmore\n"
+
+    def test_converge_explains_a_failure(self, divergent):
+        ok, reason = divergent.call(divergent.cli.converge, divergent.change_id("@"))
+        assert not ok
+        assert reason == "Could not determine which description to use."
+
+    def test_interdiff(self, divergent):
+        versions = self.versions(divergent)
+        divergent.write("b.txt", "changed\n")
+        result = divergent.call(
+            divergent.cli.interdiff, versions["theirs"].commit_id, "@"
+        )
+        assert result[0]
+        assert "+changed" in result[1]
+
+    def test_keep_the_working_copy_version(self, divergent):
+        versions = self.versions(divergent)
+        result = divergent.call(
+            divergent.cli.keep_version, versions["ours"], [versions["theirs"]]
+        )
+        assert result == (True, "")
+        assert divergent.show("divergent()") == ""
+        assert divergent.show("@") == "ours\n"
+
+    def test_keep_the_other_version(self, divergent):
+        """The working copy and bookmarks go to the kept version."""
+        divergent.jj("bookmark", "create", "feature", "-r", "@")
+        versions = self.versions(divergent)
+        result = divergent.call(
+            divergent.cli.keep_version, versions["theirs"], [versions["ours"]]
+        )
+        assert result == (True, "")
+        assert divergent.show("divergent()") == ""
+        assert divergent.show("@") == "theirs\n"
+        assert divergent.show("feature") == "theirs\n"
+
+    def test_children_go_to_the_kept_version(self, stack):
+        """Children are rebased, and merges keep their other parents."""
+        middle = stack.change_id("@-")
+        diverge(stack, middle)
+        versions = self.versions(stack, f"change_id({middle})")
+        ours, theirs = versions["ours"], versions["theirs"]
+        stack.jj("new", ours.commit_id, "-m", "child")
+        stack.jj("new", "root()", "-m", "side")
+        stack.jj("new", ours.commit_id, "description('side*')", "-m", "merge")
+        stack.jj("new", ours.commit_id, "description('child*')", "-m", "nested")
+
+        result = stack.call(stack.cli.keep_version, theirs, [ours])
+        assert result == (True, "")
+        assert stack.show(f"change_id({middle})") == "theirs\n"
+        for child, parents in (
+            ("child", ["theirs"]),
+            ("merge", ["side", "theirs"]),
+            ("nested", ["child", "theirs"]),
+        ):
+            shown = stack.show(f"description('{child}*')-").split()
+            assert sorted(shown) == parents
+
+    def test_keep_an_immutable_version(self, divergent):
+        """An immutable version cannot be edited, so a new change is created."""
+        theirs = self.versions(divergent)["theirs"]
+        alias = 'revset-aliases."immutable_heads()"'
+        divergent.jj("config", "set", "--repo", alias, theirs.commit_id)
+        versions = self.versions(divergent)
+        assert versions["theirs"].is_immutable
+        result = divergent.call(
+            divergent.cli.keep_version, versions["theirs"], [versions["ours"]]
+        )
+        assert result == (True, "")
+        assert divergent.show("divergent()") == ""
+        assert divergent.show("@-") == "theirs\n"
+
+
 class TestConflicts:
     """Conflict queries."""
 

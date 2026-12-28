@@ -101,6 +101,14 @@ The status bar also flags conflicts: the current change gets a `(conflict)` mark
 
 A change is divergent if several visible commits have its change ID, for example after it is rewritten in two workspaces at the same time. Each commit is shown with its offset, such as `kyqyomlr/0`, and a `divergent` marker, and all commands act on the selected commit only. The status bar shows a count of divergent mutable changes.
 
+"JJ: Converge (Resolve Divergence)..." replaces the versions of a divergent change with one commit:
+
+- **Combine the versions** runs `jj converge` (jj 0.45 or later). If jj cannot combine them, for example because both descriptions were edited, the reason is shown and you can select a version instead.
+- **Keep** keeps one version and abandons the others. Bookmarks, children and the working copy go to the kept version. This is several operations; use "JJ: Operation Log (Restore)..." to revert it.
+- **Compare the versions** shows how the changes in the two versions differ.
+
+Descendants of a divergent change are often divergent too, so the command continues until none remain.
+
 ### Log View
 
 "JJ: Log View" opens a persistent, read-only tab showing the `jj log` graph. The view uses jj's configured default revset unless `log_view_revset` is set. The following keys act on the change under the cursor:
@@ -239,6 +247,7 @@ These are convenient bindings for the most common operations. Copy whichever you
 - `jj_op_log`
 - `jj_conflicts`
 - `jj_conflicted_files`
+- `jj_converge`
 - `jj_restore_file`
 - `jj_discard_interactive`
 - `jj_log_view`
