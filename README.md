@@ -40,9 +40,9 @@ All commands are available via the command palette (Ctrl+Shift+P / Cmd+Shift+P) 
 | Command | Description |
 |---------|-------------|
 | **JJ: New Change** | Create a new change (optionally with a message) |
-| **JJ: Describe** | Set or update the description of the current change |
+| **JJ: Describe (Set Message)** | Set or update the description of the current change |
 | **JJ: Commit** | Commit current change (describe + new) |
-| **JJ: Split Change** | Interactively split the current change (select hunks/lines for first commit, then describe it; the rest keeps the original description) |
+| **JJ: Split Change...** | Interactively split the current change (select hunks/lines for first commit, then describe it; the rest keeps the original description) |
 | **JJ: Abandon Change** | Abandon the current change (with confirmation) |
 | **JJ: Undo Last Operation** | Undo the last jj operation (asks first if it was performed in another workspace) |
 | **JJ: Fix (Run Formatters)** | Run configured formatters (`fix.tools`) over the mutable stack; only modified lines are formatted |
@@ -51,8 +51,17 @@ All commands are available via the command palette (Ctrl+Shift+P / Cmd+Shift+P) 
 | **JJ: Parallelize Changes...** | Select two or more changes in a chain and make them siblings |
 | **JJ: Operation Log (Restore)...** | Browse the operation log and restore the repository to an earlier operation (safe multi-step undo) |
 | **JJ: Refresh Status** | Refresh status bar |
+| **JJ: Help...** | Show jj's documentation for a command, or one of its guides |
+
+### Help
+
+"JJ: Help..." lists the commands in this package, all jj commands, and jj's guides to subjects such as revsets and templates. The documentation comes from the installed version of jj, so it matches that version and is available offline.
 
 ### Running Commands Across a Stack
+
+| Command | Description |
+|---------|-------------|
+| **JJ: Run Command on Revset...** | Run a shell command once per change in a revset, without modifying the changes (requires jj 0.43 or later) |
 
 "JJ: Run Command on Revset..." runs a shell command once per change in a revset (default configurable via `run_default_revset`). Each change is checked out into a private working copy by `jj run --ignore-changes`, so neither the commits nor your working copy are modified. Results appear in an output panel: a PASS/FAIL line per change, captured output for failures, and a final summary. The per-change timeout is configurable via `run_command_timeout` (default 600 seconds). Requires jj 0.43 or later.
 
@@ -69,7 +78,7 @@ Both operations are recorded in the operation log, so they can be undone with "J
 
 | Command | Description |
 |---------|-------------|
-| **JJ: Squash...** | Interactive squash with multi-select sources and destination picker; asks for a description when combining messages |
+| **JJ: Squash …** | Interactive squash with multi-select sources and destination picker; asks for a description when combining messages |
 | **JJ: Squash Interactive...** | Select destination, then choose specific hunks/lines to squash (same UI as split) |
 | **JJ: Quick Squash** | Instantly squash current change into parent (no interaction, ideal for keybinding); keeps the parent's description if it has one |
 | **JJ: Absorb** | Automatically move changes into ancestor commits where those lines were last modified |
@@ -80,8 +89,9 @@ Both operations are recorded in the operation log, so they can be undone with "J
 | Command | Description |
 |---------|-------------|
 | **JJ: Edit Change...** | Switch to editing a different change |
+| **JJ: Edit File in Revision...** | Edit a file in another mutable change, without checking the change out; each save writes it to the change (requires jj 0.46 or later) |
 | **JJ: Log (Custom Revset)** | Query changes using any revset expression (e.g. `trunk()..@`, `author(me)`) |
-| **JJ: Log View** | Open a read-only log graph view with keybindings on the change under the cursor (see below) |
+| **JJ: Log View** | Open a read-only log graph view with keybindings on the change under the cursor; press `?` in it to list them |
 | **JJ: File History...** | List the changes that touched the current file; selecting one shows its diff for that file |
 | **JJ: Annotate File** | Show the current file with per-line change annotations (`jj file annotate`) |
 | **JJ: Evolog (Change Evolution)...** | Browse past versions of the current change; selecting one shows its diff |
@@ -94,6 +104,7 @@ Both operations are recorded in the operation log, so they can be undone with "J
 |---------|-------------|
 | **JJ: Conflicts...** | List all mutable changes containing conflicts; selecting one edits it and shows its conflicted files |
 | **JJ: Conflicted Files** | List conflicted files in the working copy; selecting one opens it at the first conflict marker |
+| **JJ: Converge (Resolve Divergence)...** | Replace the versions of a divergent change with one commit, by combining them (requires jj 0.45 or later) or keeping one |
 
 The status bar also flags conflicts: the current change gets a `(conflict)` marker, and a count of other conflicted mutable changes is appended when present.
 
@@ -190,7 +201,7 @@ Requires jj 0.44 or later (tags are tracked like bookmarks).
 | **JJ: Git Push (Tracked Bookmarks)** | Plain `jj git push`: push all tracked bookmarks pointing to ancestors of @ |
 | **JJ: Git Push (Tag)...** | Push one tag, or the deletion of a tag, to the default remote; asks first if the tag is already there (requires jj 0.44 or later) |
 | **JJ: Git Fetch** | Fetch from the default remote |
-| **JJ: Pull and Retrunk** | Fetch from default remote and rebase current stack onto trunk (requires revset aliases, see below) |
+| **JJ: Pull and Retrunk** | Fetch from default remote and rebase current stack onto trunk (requires `trunk()` and `stack()` revset aliases) |
 
 If `git.confirm-before-push` is set in your jj config (jj 0.48 or later), the push commands list the pending changes and ask for confirmation.
 
@@ -257,6 +268,7 @@ These are convenient bindings for the most common operations. Copy whichever you
 - `jj_absorb_interactive`
 - `jj_abandon`
 - `jj_undo`
+- `jj_help`
 - `jj_op_log`
 - `jj_conflicts`
 - `jj_conflicted_files`
