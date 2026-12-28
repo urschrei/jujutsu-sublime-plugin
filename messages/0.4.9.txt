@@ -54,4 +54,4 @@ Fixes
   remote's position was previously listed as a second entry.
 
 For documentation and source code:
-https://github.com/urschrei/SublimeJJ
+https://github.com/urschrei/jujutsu-sublime-plugin

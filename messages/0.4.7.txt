@@ -29,4 +29,4 @@ Changes
   change on top of @ undoing the selected change).
 
 For documentation and source code:
-https://github.com/urschrei/SublimeJJ
+https://github.com/urschrei/jujutsu-sublime-plugin

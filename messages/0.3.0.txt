@@ -14,4 +14,4 @@ Changes
 - Internal refactoring for cleaner, more maintainable code.
 
 For documentation and source code:
-https://github.com/urschrei/SublimeJJ
+https://github.com/urschrei/jujutsu-sublime-plugin

@@ -8,8 +8,8 @@ for colocated repositories where both .jj and .git exist.
 
 Requirements:
 - Jujutsu (jj) installed and available in PATH
-- A colocated jj repository (jj init --colocate)
+- A colocated jj repository (jj git init --colocate)
 
 Commands are available via the command palette with the "JJ:" prefix.
 
-For documentation, see: https://github.com/urschrei/SublimeJJ
+For documentation, see: https://github.com/urschrei/jujutsu-sublime-plugin

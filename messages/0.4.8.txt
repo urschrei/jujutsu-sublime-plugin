@@ -44,4 +44,4 @@ Changes
   outlined; and the gutter marks the working copy and conflicts.
 
 For documentation and source code:
-https://github.com/urschrei/SublimeJJ
+https://github.com/urschrei/jujutsu-sublime-plugin
