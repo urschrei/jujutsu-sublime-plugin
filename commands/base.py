@@ -44,35 +44,13 @@ class JjWindowCommand(JjCommandMixin, sublime_plugin.WindowCommand):
 
     def get_cli(self):
         """Get the JJCli instance for the current window."""
-        view = self.window.active_view()
-        if view is None:
-            return None
-
-        file_path = view.file_name()
-        if file_path is None:
-            # Try to get from folders
-            folders = self.window.folders()
-            if folders:
-                return get_repo_manager().get_cli(folders[0])
-            return None
-
-        return get_repo_manager().get_cli(file_path)
+        path = self._find_file_path()
+        return get_repo_manager().get_cli(path) if path else None
 
     def get_repo_root(self):
         """Get the repository root for the current window."""
-        view = self.window.active_view()
-        if view is None:
-            return None
-
-        file_path = view.file_name()
-        if file_path is None:
-            folders = self.window.folders()
-            if folders:
-                repo_info = get_repo_manager().find_repo_root(folders[0])
-                return repo_info.root if repo_info else None
-            return None
-
-        repo_info = get_repo_manager().find_repo_root(file_path)
+        path = self._find_file_path()
+        repo_info = get_repo_manager().find_repo_root(path) if path else None
         return repo_info.root if repo_info else None
 
 
