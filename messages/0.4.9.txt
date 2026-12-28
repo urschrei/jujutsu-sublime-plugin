@@ -27,6 +27,9 @@ Changes
 - "JJ: Split Change..." and the squash commands ask for descriptions in
   Sublime Text, and no longer open the text editor configured in jj.
 
+- The split view, and the other commands that select hunks, show the
+  function that contains each hunk. Requires jj 0.46 or later.
+
 - "JJ: Quick Squash" keeps the parent's description if it has one. The
   description of the squashed change is discarded.
 

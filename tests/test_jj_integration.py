@@ -13,6 +13,7 @@ import threading
 import pytest
 
 from core import jj_cli
+from core.diff_selection import parse_diff
 from core.formatting import build_log_line_map
 from core.jj_cli import JJCli
 
@@ -199,6 +200,19 @@ class TestHistoryEdits:
         assert result == (True, "")
         assert (stack.show("@-"), stack.files("@-")) == ("- selected\n", ["c.txt"])
         assert (stack.show("@"), stack.files("@")) == ("top\n\nbody\n", ["a.txt"])
+
+    def test_hunks_name_the_enclosing_function(self, repo):
+        body = "".join(f"    x{i} = {i}\n" for i in range(9))
+        source = repo.root / "a.py"
+        source.write_text(f"def first():\n{body}\ndef second():\n{body}")
+        repo.jj("commit", "-m", "base")
+        source.write_text(source.read_text().replace("x8 = 8", "x8 = 9"))
+        ok, diff = repo.call(repo.cli.get_diff_raw)
+        assert ok
+        assert [hunk.summary for hunk in parse_diff(diff).files[0].hunks] == [
+            "lines 7-13 – def first():",
+            "lines 18-21 – def second():",
+        ]
 
     def test_quick_squash_keeps_the_parent_description(self, stack):
         result = stack.call(stack.cli.squash, use_dest_message=True)
