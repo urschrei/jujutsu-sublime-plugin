@@ -1125,13 +1125,14 @@ class JJCli:
             args.extend(["--"] + list(paths))
         self.run_async(args, on_result)
 
-    # Bookmark template for machine-readable output
+    # Bookmark template for machine-readable output. If a remote's position
+    # differs from the local one, jj lists it as a separate entry.
     BOOKMARK_TEMPLATE = (
-        'name ++ "|||" ++ '
+        'if(remote, "", name ++ "|||" ++ '
         "if(normal_target, normal_target.change_id().short(8) ++ "
         'if(normal_target.divergent(), "/" ++ normal_target.change_offset()), '
         '"(deleted)") ++ "|||" ++ '
-        'if(normal_target, normal_target.description().first_line(), "") ++ "\\n"'
+        'if(normal_target, normal_target.description().first_line(), "") ++ "\\n")'
     )
 
     def _parse_ref_list(self, output):

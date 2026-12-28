@@ -44,5 +44,8 @@ Fixes
 
 - Commands work in windows that have a folder but no open file.
 
+- Bookmarks and tags that differ from the remote are listed once. The
+  remote's position was previously listed as a second entry.
+
 For documentation and source code:
 https://github.com/urschrei/SublimeJJ
