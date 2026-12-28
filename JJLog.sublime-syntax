@@ -11,7 +11,7 @@ file_extensions: []
 contexts:
   main:
     # Entry header: graph symbols, change id, then description and markers
-    - match: '^([^0-9A-Za-z]*)([k-z]{8})(?=\s{2})'
+    - match: '^([^0-9A-Za-z]*)([k-z]{8}(?:/\d+)?)(?=\s{2})'
       captures:
         1: punctuation.definition.graph.jj-log
         2: entity.name.function.change-id.jj-log
@@ -29,6 +29,8 @@ contexts:
       scope: comment.empty.jj-log
     - match: '\(conflict\)'
       scope: invalid.illegal.conflict.jj-log
+    - match: '\(divergent\)'
+      scope: invalid.illegal.divergent.jj-log
     - match: '\[[^\[\]]+\]\s*$'
       scope: string.other.bookmark.jj-log
     - match: '$'

@@ -26,6 +26,8 @@ def build_change_annotations(change, include_immutable=True):
         annotations.append("empty")
     if change.has_conflict:
         annotations.append("conflict")
+    if change.is_divergent:
+        annotations.append("divergent")
     if include_immutable and change.is_immutable:
         annotations.append("immutable")
     if change.bookmarks:

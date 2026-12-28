@@ -256,6 +256,73 @@ class TestHistoryEdits:
         assert stack.show(f"{top}-") == stack.show(f"{middle}-") == "base\n"
 
 
+def diverge(repo, revision):
+    """Give a change two versions, described as "ours" and "theirs".
+
+    The working copy stays on the "ours" side. Descendants of the change
+    also become divergent.
+    """
+    operation = repo.jj("op", "log", "--no-graph", "-n1", "-T", "id.short(12)")
+    repo.jj("describe", "-r", revision, "-m", "ours")
+    repo.jj("--at-op", operation, "describe", "-r", revision, "-m", "theirs")
+    repo.jj("status")
+
+
+@pytest.fixture
+def divergent(repo):
+    """A repository whose working-copy change is divergent."""
+    repo.commit("base", a="a\n")
+    repo.write("b.txt", "b\n")
+    repo.jj("describe", "-m", "feature")
+    diverge(repo, "@")
+    return repo
+
+
+class TestDivergence:
+    """Divergent changes, whose plain change id does not resolve."""
+
+    def test_versions_have_distinct_ids(self, divergent):
+        changes = divergent.call(divergent.cli.get_log, revset="divergent()")
+        change_id = divergent.change_id("@")
+        assert {c.change_id for c in changes} == {f"{change_id}/0", f"{change_id}/1"}
+        for change in changes:
+            assert change.is_divergent
+            assert change.change_id_prefix + change.change_id_rest == change.change_id
+
+    def test_ids_can_be_used_as_revisions(self, divergent):
+        changes = divergent.call(divergent.cli.get_log, revset="divergent()")
+        theirs = next(c for c in changes if c.description == "theirs")
+        result = divergent.call(
+            divergent.cli.describe, "edited", revision=theirs.change_id
+        )
+        assert result == (True, "")
+        descriptions = divergent.show("divergent()").split()
+        assert sorted(descriptions) == ["edited", "ours"]
+
+    def test_status_lists_divergent_changes(self, divergent):
+        current, conflicted, changes = divergent.call(divergent.cli.get_status_info)
+        assert current.description == "ours"
+        assert current.is_divergent
+        assert conflicted == []
+        assert len(changes) == 2
+
+    def test_log_graph_lines_map_to_versions(self, divergent):
+        ok, text, changes = divergent.call(divergent.cli.get_log_graph)
+        assert ok
+        assert text.count("(divergent)") == 2
+        line_map = build_log_line_map(text, changes)
+        for summary in ("ours", "theirs"):
+            row = next(i for i, ln in enumerate(text.split("\n")) if summary in ln)
+            assert changes[line_map[row]].description == summary
+
+    def test_bookmark_and_workspace_targets(self, divergent):
+        divergent.jj("bookmark", "create", "feature", "-r", "@")
+        expected = divergent.call(divergent.cli.get_current_change).change_id
+        assert "/" in expected
+        assert divergent.call(divergent.cli.bookmark_list)[0].change_id == expected
+        assert divergent.call(divergent.cli.workspace_list)[0].change_id == expected
+
+
 class TestConflicts:
     """Conflict queries."""
 
@@ -267,7 +334,8 @@ class TestConflicts:
         repo.jj("describe", "-m", "right")
         repo.jj("rebase", "-r", "@", "-d", "description('left*')")
 
-        current, conflicted = repo.call(repo.cli.get_status_info)
+        current, conflicted, divergent = repo.call(repo.cli.get_status_info)
+        assert divergent == []
         assert current.has_conflict
         assert [c.change_id for c in conflicted] == [current.change_id]
         ok, files = repo.call(repo.cli.resolve_list)

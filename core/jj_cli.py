@@ -39,6 +39,7 @@ class JJResult:
 class ChangeInfo:
     """Information about a jj change."""
 
+    # Ends in an offset such as "/0" if the change is divergent
     change_id: str
     commit_id: str
     description: str
@@ -53,6 +54,11 @@ class ChangeInfo:
     change_id_rest: str = ""  # The rest after the prefix
     has_conflict: bool = False
     age: str = ""  # Relative age, e.g. "3 days ago"
+
+    @property
+    def is_divergent(self):
+        """Whether other visible commits have the same change id."""
+        return "/" in self.change_id
 
 
 @dataclass
@@ -194,8 +200,12 @@ class JJCli:
     # Use ||| as separator to avoid tab/space conversion issues
     FIELD_SEP = "|||"
 
+    # A plain change id does not resolve if the change is divergent. The
+    # offset selects one of its commits (jj 0.37 or later).
+    CHANGE_OFFSET = 'if(divergent, "/" ++ change_offset)'
+
     STATUS_TEMPLATE = (
-        'change_id.short(8) ++ "|||" ++ '
+        "change_id.short(8) ++ " + CHANGE_OFFSET + ' ++ "|||" ++ '
         'commit_id.short(8) ++ "|||" ++ '
         'if(description, description.first_line(), "(no description)") ++ "|||" ++ '
         'author.email() ++ "|||" ++ '
@@ -205,12 +215,12 @@ class JJCli:
         'if(self.contained_in("@"), "true", "false") ++ "|||" ++ '
         'bookmarks.join(",") ++ "|||" ++ '
         'change_id.shortest(8).prefix() ++ "|||" ++ '
-        'change_id.shortest(8).rest() ++ "|||" ++ '
+        "change_id.shortest(8).rest() ++ " + CHANGE_OFFSET + ' ++ "|||" ++ '
         'if(conflict, "true", "false")'
     )
 
     LOG_TEMPLATE = (
-        'change_id.short(8) ++ "|||" ++ '
+        "change_id.short(8) ++ " + CHANGE_OFFSET + ' ++ "|||" ++ '
         'commit_id.short(8) ++ "|||" ++ '
         'if(description, description.first_line(), "(no description)") ++ "|||" ++ '
         'author.email() ++ "|||" ++ '
@@ -220,7 +230,7 @@ class JJCli:
         'if(self.contained_in("@"), "true", "false") ++ "|||" ++ '
         'bookmarks.join(",") ++ "|||" ++ '
         'change_id.shortest(8).prefix() ++ "|||" ++ '
-        'change_id.shortest(8).rest() ++ "|||" ++ '
+        "change_id.shortest(8).rest() ++ " + CHANGE_OFFSET + ' ++ "|||" ++ '
         'if(conflict, "true", "false") ++ "|||" ++ '
         'committer.timestamp().ago() ++ "\\n"'
     )
@@ -478,21 +488,22 @@ class JJCli:
         self.run_async(["op", "restore", op_id], _make_success_callback(callback))
 
     def get_status_info(self, callback):
-        """Get working copy change info plus conflicted mutable changes.
+        """Get working copy change info plus mutable changes needing attention.
 
-        Callback receives (current_change, conflicted_changes) where
-        current_change is a ChangeInfo (or None on error) and
-        conflicted_changes is a list of ChangeInfo for mutable changes
-        that contain conflicted files (possibly including the working copy).
+        Callback receives (current_change, conflicted, divergent) where
+        current_change is a ChangeInfo (or None on error). The others are
+        lists of ChangeInfo for mutable changes that contain conflicted
+        files or are divergent (possibly including the working copy).
         """
 
         def on_result(result):
             if not result.success:
-                callback(None, [])
+                callback(None, [], [])
                 return
 
             current = None
             conflicted = []
+            divergent = []
             for line in result.stdout.strip().split("\n"):
                 if not line:
                     continue
@@ -503,13 +514,15 @@ class JJCli:
                     current = info
                 if info.has_conflict:
                     conflicted.append(info)
-            callback(current, conflicted)
+                if info.is_divergent and not info.is_immutable:
+                    divergent.append(info)
+            callback(current, conflicted, divergent)
 
         self.run_async(
             [
                 "log",
                 "-r",
-                "@ | (mutable() & conflicts())",
+                "@ | (mutable() & (conflicts() | divergent()))",
                 "-T",
                 self.LOG_TEMPLATE,
                 "--no-graph",
@@ -563,10 +576,11 @@ class JJCli:
 
     # Two-line-per-entry template for the graph log view
     GRAPH_LOG_TEMPLATE = (
-        'change_id.shortest(8) ++ "  " ++ '
+        "change_id.shortest(8) ++ " + CHANGE_OFFSET + ' ++ "  " ++ '
         'if(description, description.first_line(), "(no description set)") ++ '
         'if(empty, " (empty)", "") ++ '
         'if(conflict, " (conflict)", "") ++ '
+        'if(divergent, " (divergent)", "") ++ '
         'if(bookmarks, "  [" ++ bookmarks.join(", ") ++ "]", "") ++ "\\n" ++ '
         'author.email() ++ "  " ++ '
         'committer.timestamp().format("%Y-%m-%d %H:%M") ++ "\\n"'
@@ -890,7 +904,9 @@ class JJCli:
     # Bookmark template for machine-readable output
     BOOKMARK_TEMPLATE = (
         'name ++ "|||" ++ '
-        'if(normal_target, normal_target.change_id().short(8), "(deleted)") ++ "|||" ++ '
+        "if(normal_target, normal_target.change_id().short(8) ++ "
+        'if(normal_target.divergent(), "/" ++ normal_target.change_offset()), '
+        '"(deleted)") ++ "|||" ++ '
         'if(normal_target, normal_target.description().first_line(), "") ++ "\\n"'
     )
 
@@ -1078,7 +1094,8 @@ class JJCli:
 
     WORKSPACE_TEMPLATE = (
         'name ++ "|||" ++ '
-        'target.change_id().short(8) ++ "|||" ++ '
+        "target.change_id().short(8) ++ "
+        'if(target.divergent(), "/" ++ target.change_offset()) ++ "|||" ++ '
         "if(target.description(), target.description().first_line(), "
         '"(no description)") ++ "\\n"'
     )

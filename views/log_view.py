@@ -197,6 +197,8 @@ def _build_annotation(change):
         parts.append('<span style="color: var(--bluish)">working copy</span>')
     if change.has_conflict:
         parts.append('<span style="color: var(--redish)">conflict</span>')
+    if change.is_divergent:
+        parts.append('<span style="color: var(--redish)">divergent</span>')
     for bookmark in change.bookmarks:
         parts.append(
             f'<span style="color: var(--greenish)">{html.escape(bookmark)}</span>'
@@ -279,6 +281,8 @@ def build_hover_html(change, description=None, diff_stat=None):
         markers.append('<span style="color: var(--bluish)">@ working copy</span>')
     if change.has_conflict:
         markers.append('<span style="color: var(--redish)">conflict</span>')
+    if change.is_divergent:
+        markers.append('<span style="color: var(--redish)">divergent</span>')
     if change.is_empty:
         markers.append("(empty)")
     if change.is_immutable:
