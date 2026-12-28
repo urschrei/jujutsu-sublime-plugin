@@ -1,0 +1,32 @@
+name: jj
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # jj is released at the start of each month
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - name: Install the latest jj release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          gh release download --repo jj-vcs/jj --pattern "*-x86_64-unknown-linux-musl.tar.gz" --output jj.tar.gz
+          tar -xzf jj.tar.gz -C "$HOME/.local/bin" ./jj
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - run: jj --version
+      - run: uv sync
+      - run: uv run --with pytest-xdist pytest tests/test_jj_integration.py -n auto -v
