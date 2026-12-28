@@ -530,6 +530,96 @@ class JJCli:
             on_result,
         )
 
+    def converge(self, change_id, callback):
+        """Combine the mutable versions of a divergent change.
+
+        Callback receives (success, reason), where reason explains in one
+        line why jj could not combine them.
+        """
+
+        def on_result(result):
+            if result.success:
+                callback(True, "")
+            elif "unrecognized subcommand" in result.stderr:
+                callback(False, "Combining versions requires jj 0.45 or later")
+            else:
+                lines = [ln for ln in result.stderr.splitlines() if ln.strip()]
+                reasons = [ln for ln in lines if ln.startswith("Could not")]
+                callback(False, (reasons or lines or ["Could not combine them"])[0])
+
+        revset = f"change_id({change_id}) & mutable()"
+        self.run_async(["converge", "--no-interactive", "-r", revset], on_result)
+
+    def interdiff(self, from_rev, to_rev, callback):
+        """Get the difference between the changes made by two revisions.
+
+        Callback receives (success, text_or_error).
+        """
+
+        def on_result(result):
+            callback(result.success, result.stdout if result.success else result.stderr)
+
+        self.run_async(
+            ["interdiff", "--git", "--from", from_rev, "--to", to_rev], on_result
+        )
+
+    def keep_version(self, kept, discarded, callback):
+        """Keep one version of a divergent change and abandon the others.
+
+        The working copy, bookmarks and children of the discarded versions
+        go to the kept version first, because jj abandon deletes bookmarks
+        and rebases children onto the parents.
+
+        Args:
+            kept: ChangeInfo of the version to keep
+            discarded: List of ChangeInfo of the other versions
+            callback: Called with (success, error_message)
+        """
+        ids = [version.commit_id for version in discarded]
+        revset = " | ".join(ids)
+
+        def on_children(result):
+            if not result.success:
+                callback(False, result.stderr)
+                return
+
+            commands = []
+            if any(version.is_working_copy for version in discarded):
+                verb = "new" if kept.is_immutable else "edit"
+                commands.append([verb, kept.commit_id])
+            commands.append(
+                ["bookmark", "move", "--from", revset, "--to", kept.commit_id, "-B"]
+            )
+            for child in result.stdout.split():
+                parents = f"({child}- ~ ({revset})) | {kept.commit_id}"
+                commands.append(["rebase", "-s", child, "-d", parents])
+            commands.append(["abandon", *ids])
+            self._run_in_sequence(commands, callback)
+
+        # Descendants come first, so rebasing a child does not rewrite
+        # the children that follow it
+        children = f"children({revset}) ~ ({revset}) ~ ::{kept.commit_id}"
+        self.run_async(
+            ["log", "--no-graph", "-r", children, "-T", 'commit_id ++ "\n"'],
+            on_children,
+        )
+
+    def _run_in_sequence(self, commands, callback):
+        """Run jj commands in order, stopping at the first failure."""
+
+        def run_next(index):
+            def on_result(result):
+                if not result.success:
+                    callback(False, result.stderr)
+                elif index + 1 < len(commands):
+                    run_next(index + 1)
+                else:
+                    callback(True, "")
+
+            self.run_async(commands[index], on_result)
+
+        run_next(0)
+
     def resolve_list(self, callback, revision=None):
         """List conflicted files for a revision (default: @).
 

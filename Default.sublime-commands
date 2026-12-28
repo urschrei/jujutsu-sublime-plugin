@@ -188,6 +188,10 @@
         "command": "jj_conflicted_files"
     },
     {
+        "caption": "JJ: Converge (Resolve Divergence)...",
+        "command": "jj_converge"
+    },
+    {
         "caption": "Preferences: Jujutsu Settings",
         "command": "edit_settings",
         "args": {
