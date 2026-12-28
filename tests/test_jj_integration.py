@@ -460,7 +460,11 @@ class TestOperations:
         assert stack.call(stack.cli.workspace_add, str(tmp_path / "ws2")) == (True, "")
         assert stack.change_id("ws2@-") == stack.change_id("@-")
         workspaces = stack.call(stack.cli.workspace_list)
-        assert [w.name for w in workspaces] == ["default", "ws2"]
+        assert [(w.name, w.is_current) for w in workspaces] == [
+            ("default", True),
+            ("ws2", False),
+        ]
+        assert os.path.samefile(workspaces[1].path, tmp_path / "ws2")
         assert stack.call(stack.cli.workspace_forget, ["ws2"]) == (True, "")
 
     def test_undo_of_another_workspace_needs_permission(self, stack, tmp_path):

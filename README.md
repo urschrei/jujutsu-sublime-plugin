@@ -142,13 +142,13 @@ Workspaces are additional working copies attached to the same repository, each w
 
 | Command | Description |
 |---------|-------------|
-| **JJ: Workspace List** | List workspaces; selecting one shows its working-copy diff |
+| **JJ: Workspace List** | List workspaces; the selected one can be opened in its own window, or its working-copy diff shown (requires jj 0.40 or later) |
 | **JJ: Workspace Add...** | Create a workspace (shares the current change's parents) and open it in a new window |
 | **JJ: Workspace Forget...** | Stop tracking one or more workspaces (multi-select) |
 | **JJ: Workspace Rename** | Rename the current workspace |
 | **JJ: Workspace Update Stale** | Update this working copy after another workspace has rewritten it |
 
-jj does not record workspace directory paths, so the list command cannot open existing workspaces' folders; only newly created workspaces are opened automatically.
+jj records the directory of a workspace when it is created. A workspace that has since been moved is listed as "directory not found" and cannot be opened.
 
 ### Bookmark Management
 
