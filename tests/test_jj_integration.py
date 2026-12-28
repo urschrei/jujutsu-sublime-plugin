@@ -652,6 +652,47 @@ class TestPush:
         bookmarks = stack.call(stack.cli.bookmark_list)
         assert [(b.name, b.change_id) for b in bookmarks] == [("main", "(deleted)")]
 
+    @pytest.mark.parametrize("name", ["v1", "v1+é", '"a|b"'])
+    def test_push_tag(self, stack, remote, name):
+        def remote_target():
+            return subprocess.check_output(
+                ["git", "-C", str(remote), "for-each-ref", "--format=%(objectname)"]
+                + ["refs/tags/" + name.strip('"')],
+                universal_newlines=True,
+            ).strip()
+
+        def preview():
+            ok, changes = stack.call(stack.cli.preview_tag_push, name)
+            assert ok, changes
+            return changes[-1] if changes else ""
+
+        stack.call(stack.cli.tag_set, name, "@-")
+        assert [tag.name for tag in stack.call(stack.cli.tag_list)] == [name]
+        assert "[add to " in preview()
+        assert remote_target() == ""
+        assert stack.call(stack.cli.git_push_tag, name) == (True, "")
+        assert remote_target() == stack.show("@-", "commit_id")
+        assert preview() == ""
+
+        stack.call(stack.cli.tag_set, name, "@--")
+        assert "[move " in preview()
+        assert stack.call(stack.cli.git_push_tag, name) == (True, "")
+        assert remote_target() == stack.show("@--", "commit_id")
+
+        stack.call(stack.cli.tag_delete, [name])
+        assert "[delete from " in preview()
+        assert stack.call(stack.cli.git_push_tag, name) == (True, "")
+        assert remote_target() == ""
+
+    def test_push_tag_confirmation(self, stack, remote):
+        stack.jj("config", "set", "--repo", "git.confirm-before-push", "always")
+        stack.call(stack.cli.tag_set, "v1", "@-")
+        ok, error = stack.call(stack.cli.git_push_tag, "v1")
+        assert not ok
+        assert jj_cli.is_push_unconfirmed(error)
+        result = stack.call(stack.cli.git_push_tag, "v1", confirmed=True)
+        assert result == (True, "")
+
     def test_push_change_reports_the_bookmark(self, stack, remote):
         ok, error, bookmark, _ = stack.call(stack.cli.git_push_change, "@")
         assert ok, error

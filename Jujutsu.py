@@ -84,6 +84,7 @@ from .commands.split_command import (  # noqa: F401
     JjSplitToggleCommand,
 )
 from .commands.tag_commands import (  # noqa: F401
+    JjGitPushTagCommand,
     JjTagDeleteCommand,
     JjTagListCommand,
     JjTagSetCommand,

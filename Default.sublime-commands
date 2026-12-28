@@ -128,6 +128,10 @@
         "command": "jj_git_push"
     },
     {
+        "caption": "JJ: Git Push (Tag)...",
+        "command": "jj_git_push_tag"
+    },
+    {
         "caption": "JJ: Git Fetch",
         "command": "jj_git_fetch"
     },

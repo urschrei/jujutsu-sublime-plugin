@@ -24,6 +24,9 @@ Changes
 - "JJ: Workspace Remove (Delete Directory)..." removes a workspace and
   deletes its directory. Requires jj 0.46 or later.
 
+- "JJ: Git Push (Tag)..." pushes a tag to the default remote. Requires
+  jj 0.44 or later.
+
 - "JJ: Split Change..." and the squash commands ask for descriptions in
   Sublime Text, and no longer open the text editor configured in jj.
 

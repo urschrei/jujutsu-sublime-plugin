@@ -188,11 +188,14 @@ def is_push_unconfirmed(output):
 
 
 def pending_push_changes(output):
-    """Return the lines describing the changes that await confirmation."""
+    """Return the lines describing the changes that a push would make.
+
+    The output is from a push that awaits confirmation, or from a dry run.
+    """
     lines = []
     for line in output.splitlines():
         line = line.strip()
-        if line.startswith("Continue?"):
+        if line.startswith(("Continue?", "Dry-run requested")):
             break
         if lines or line.startswith("Changes to push to "):
             lines.append(line)
@@ -1296,6 +1299,48 @@ class JJCli:
         args = ["git", "push"]
         if allow_conflicts:
             args.append("--allow-conflicts")
+        if confirmed:
+            args.extend(PUSH_CONFIRMED_ARGS)
+        self.run_async(args, on_result)
+
+    @staticmethod
+    def _push_tag_args(name):
+        # Quoted, because the name would otherwise be parsed as a pattern. jj
+        # already quotes names that contain operators when it lists them.
+        if not name.startswith('"'):
+            name = json.dumps(name, ensure_ascii=False)
+        return ["git", "push", "--tag", f"exact:{name}"]
+
+    def preview_tag_push(self, name, callback):
+        """Get the changes that pushing a tag would make to the remote.
+
+        Callback receives (success, changes_or_error), where changes is a
+        list of lines, empty if the remote is up to date.
+        """
+
+        def on_result(result):
+            if result.success:
+                callback(True, pending_push_changes(result.stderr))
+            else:
+                callback(False, result.stderr)
+
+        self.run_async([*self._push_tag_args(name), "--dry-run"], on_result)
+
+    def git_push_tag(self, name, callback, confirmed=False):
+        """Push a tag, or its deletion, to the default remote (jj 0.44).
+
+        Callback receives (success, error). A push that needs confirmation
+        fails with an error for which is_push_unconfirmed() is true; retry
+        it with confirmed.
+        """
+
+        def on_result(result):
+            if not result.success or is_push_unconfirmed(result.stderr):
+                callback(False, result.stderr)
+            else:
+                callback(True, "")
+
+        args = self._push_tag_args(name)
         if confirmed:
             args.extend(PUSH_CONFIRMED_ARGS)
         self.run_async(args, on_result)
