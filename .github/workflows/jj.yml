@@ -15,7 +15,14 @@ permissions:
 
 jobs:
   integration:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Sublime Text runs the package on 3.14 from build 4213, and on 3.8 before
+        python: ["3.8", "3.14"]
     runs-on: ubuntu-latest
+    env:
+      UV_PYTHON: ${{ matrix.python }}
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
