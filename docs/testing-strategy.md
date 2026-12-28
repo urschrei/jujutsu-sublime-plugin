@@ -63,6 +63,10 @@ def test_timeout_returns_error(self):
     assert "timed out" in result.stderr.lower()
 ```
 
+**Behaviour of jj** - The other tests replace jj with sample output, so they cannot detect a jj release that changes a default, a template keyword, or an output format. `tests/test_jj_integration.py` runs `JJCli` against the installed `jj` in temporary repositories. Add a test there for each new `JJCli` method. The text editor is set to `false`, so a command that opens one fails.
+
+These tests are skipped if `jj` is not installed. The `jj` workflow runs them against the latest jj release, on each pull request and once a week.
+
 ### Medium Priority (Test When Practical)
 
 **Formatting functions** - Functions that format data for display. These are often pure functions but may have import challenges due to the plugin structure.
@@ -89,6 +93,7 @@ tests/
 ├── test_command_args.py  # CLI argument construction
 ├── test_formatting.py    # Display formatting
 ├── test_repo_manager.py  # Repository detection
+├── test_jj_integration.py # JJCli against the installed jj
 └── test_subprocess.py    # Process execution and error handling
 ```
 
@@ -310,6 +315,9 @@ uv run pytest tests/test_cache.py -v
 # Run tests matching a pattern
 uv run pytest tests/ -k "test_expired" -v
 
+# Run the integration tests in parallel
+uv run --with pytest-xdist pytest tests/test_jj_integration.py -n auto
+
 # Run with coverage (if pytest-cov is installed)
 uv run pytest tests/ --cov=core --cov-report=term-missing
 ```
@@ -332,6 +340,7 @@ For changes that affect UI or integration, verify manually in Sublime Text:
 | CLI argument building | Capture args, verify structure |
 | Output parsing | Unit tests with sample output |
 | Error handling | Mock subprocess failures |
+| Behaviour of jj | Integration tests with the installed jj |
 | Repository detection | Filesystem fixtures (tmp_path) |
 | Formatting functions | Unit tests (may need function copy) |
 | UI components | Manual testing in Sublime Text |

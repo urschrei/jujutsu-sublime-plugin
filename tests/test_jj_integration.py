@@ -1,0 +1,359 @@
+"""Tests that run JJCli against the installed jj executable.
+
+They catch jj releases that change a default, a template keyword, or an
+output format. Skipped if jj is not installed.
+"""
+
+import os
+import shutil
+import subprocess
+import threading
+
+import pytest
+
+from core import jj_cli
+from core.formatting import build_log_line_map
+from core.jj_cli import JJCli
+
+pytestmark = [
+    pytest.mark.skipif(shutil.which("jj") is None, reason="jj is not installed"),
+    pytest.mark.skipif(os.name == "nt", reason="the diff editor script needs bash"),
+]
+
+# "false" makes any command that opens a text editor fail
+CONFIG = """\
+user.name = "Test User"
+user.email = "test@example.com"
+ui.editor = "false"
+ui.paginate = "never"
+"""
+
+
+class Repo:
+    """A temporary repository, with synchronous access to JJCli."""
+
+    def __init__(self, root):
+        self.root = root
+        root.mkdir()
+        self.jj("git", "init", "--colocate")
+        self.cli = JJCli(str(root))
+
+    def jj(self, *args, cwd=None):
+        """Run jj directly, to arrange or inspect the repository."""
+        process = subprocess.run(
+            ["jj", *args],
+            cwd=str(cwd or self.root),
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            universal_newlines=True,
+        )
+        assert process.returncode == 0, process.stderr
+        return process.stdout
+
+    def write(self, name, content):
+        (self.root / name).write_text(content)
+
+    def read(self, name):
+        return (self.root / name).read_text()
+
+    def commit(self, message, **files):
+        """Commit files, given as name=content with .txt appended."""
+        for name, content in files.items():
+            self.write(f"{name}.txt", content)
+        self.jj("commit", "-m", message)
+
+    def show(self, revset, template="description"):
+        """Render a template for a revset, oldest revision first."""
+        return self.jj("log", "--no-graph", "--reversed", "-r", revset, "-T", template)
+
+    def change_id(self, revset):
+        return self.show(revset, "change_id.short(8)")
+
+    def files(self, revset):
+        return self.jj("diff", "--name-only", "-r", revset).split()
+
+    def call(self, method, *args, **kwargs):
+        """Call a JJCli method and return the arguments of its callback."""
+        done = threading.Event()
+        results = []
+
+        def callback(*values):
+            results.extend(values)
+            done.set()
+
+        method(*args, callback=callback, **kwargs)
+        assert done.wait(30), "no callback"
+        return results[0] if len(results) == 1 else tuple(results)
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    config = tmp_path / "config.toml"
+    config.write_text(CONFIG)
+    monkeypatch.setenv("JJ_CONFIG", str(config))
+    yield Repo(tmp_path / "repo")
+    jj_cli.shutdown_executor()
+
+
+@pytest.fixture
+def stack(repo):
+    """A repository with two commits and a described working copy."""
+    repo.commit("base", a="one\ntwo\n")
+    repo.commit("middle", b="b\n")
+    repo.write("a.txt", "one\ntwo\nthree\n")
+    repo.write("c.txt", "c\n")
+    repo.jj("describe", "-m", "top\n\nbody")
+    return repo
+
+
+class TestQueries:
+    """Templates and output formats that the plugin parses."""
+
+    def test_current_change(self, stack):
+        stack.jj("bookmark", "create", "feature", "-r", "@")
+        change = stack.call(stack.cli.get_current_change)
+        assert change.change_id == stack.change_id("@")
+        assert change.description == "top"
+        assert change.author == "test@example.com"
+        assert change.bookmarks == ["feature"]
+        assert change.is_working_copy
+        assert not (change.is_empty or change.is_immutable or change.has_conflict)
+
+    def test_log(self, stack):
+        changes = stack.call(stack.cli.get_log, revset="::@")
+        assert [c.description for c in changes] == [
+            "top",
+            "middle",
+            "base",
+            "(no description)",
+        ]
+        assert changes[-1].is_immutable
+        assert all(c.age for c in changes)
+
+    def test_log_restricted_to_a_path(self, stack):
+        changes = stack.call(stack.cli.get_log, revset="::@", paths=["b.txt"])
+        assert [c.description for c in changes] == ["middle"]
+
+    def test_log_graph_lines_map_to_changes(self, stack):
+        ok, text, changes = stack.call(stack.cli.get_log_graph)
+        assert ok
+        line_map = build_log_line_map(text, changes)
+        for revset, summary in (("@", "top"), ("@-", "middle"), ("@--", "base")):
+            row = next(i for i, ln in enumerate(text.split("\n")) if summary in ln)
+            assert line_map[row] == stack.change_id(revset)
+
+    def test_descriptions(self, stack):
+        assert stack.call(stack.cli.get_description) == (True, "top\n\nbody\n")
+        assert stack.call(stack.cli.get_descriptions, revisions=["@", "@-"]) == (
+            True,
+            ["middle", "top\n\nbody"],
+        )
+
+    def test_diff(self, stack):
+        ok, diff = stack.call(stack.cli.get_diff_raw)
+        assert ok
+        assert "diff --git a/a.txt b/a.txt" in diff
+        assert "+three" in diff
+        ok, stat = stack.call(stack.cli.get_diff_stat)
+        assert ok
+        assert "2 files changed" in stat
+
+    def test_evolog(self, stack):
+        entries = stack.call(stack.cli.get_evolog)
+        assert entries[0].description == "top"
+        assert entries[0].commit_id == stack.show("@", "commit_id.short(8)")
+
+    def test_annotate(self, stack):
+        ok, text = stack.call(stack.cli.annotate_file, "a.txt")
+        assert ok
+        lines = text.splitlines()
+        assert lines[0].startswith(stack.change_id("@--"))
+        assert lines[2].startswith(stack.change_id("@"))
+        assert lines[2].endswith("3: three")
+
+    def test_file_search(self, stack):
+        ok, matches = stack.call(stack.cli.file_search, "thr.e")
+        assert ok
+        assert [(m.path, m.line, m.text) for m in matches] == [("a.txt", 3, "three")]
+
+    def test_bookmarks_and_tags(self, stack):
+        assert stack.call(stack.cli.bookmark_set, "feature", "@-") == (True, "")
+        assert stack.call(stack.cli.bookmark_move, "feature", "@--") == (True, "")
+        assert stack.call(stack.cli.tag_set, "v1", "@-") == (True, "")
+        bookmarks = stack.call(stack.cli.bookmark_list)
+        assert [(b.name, b.change_id) for b in bookmarks] == [
+            ("feature", stack.change_id("@--"))
+        ]
+        tags = stack.call(stack.cli.tag_list)
+        assert [(t.name, t.change_id) for t in tags] == [("v1", stack.change_id("@-"))]
+
+
+class TestHistoryEdits:
+    """Commands that rewrite changes."""
+
+    def test_split_describes_the_selection(self, stack):
+        diff = stack.jj("diff", "--git", "c.txt")
+        result = stack.call(stack.cli.split_with_diff, diff, "- selected")
+        assert result == (True, "")
+        assert (stack.show("@-"), stack.files("@-")) == ("- selected\n", ["c.txt"])
+        assert (stack.show("@"), stack.files("@")) == ("top\n\nbody\n", ["a.txt"])
+
+    def test_quick_squash_keeps_the_parent_description(self, stack):
+        result = stack.call(stack.cli.squash, use_dest_message=True)
+        assert result == (True, "")
+        assert stack.show("@-") == "middle\n"
+        assert stack.files("@-") == ["a.txt", "b.txt", "c.txt"]
+
+    def test_squash_into_an_undescribed_parent_opens_no_editor(self, stack):
+        stack.jj("describe", "-m", "", "-r", "@-")
+        assert stack.call(stack.cli.squash) == (True, "")
+        assert stack.show("@-") == "top\n\nbody\n"
+
+    def test_squash_with_a_combined_message(self, stack):
+        result = stack.call(
+            stack.cli.squash_flexible, ["@"], "@--", False, message="both"
+        )
+        assert result == (True, "")
+        assert stack.files("root()+") == ["a.txt", "c.txt"]
+        assert stack.show("root()+") == "both\n"
+
+    def test_interactive_squash_of_one_file(self, stack):
+        diff = stack.jj("diff", "--git", "c.txt")
+        result = stack.call(stack.cli.squash_interactive, diff, "@", "@-")
+        assert result == (True, "")
+        assert stack.files("@-") == ["b.txt", "c.txt"]
+        assert stack.files("@") == ["a.txt"]
+
+    def test_interactive_absorb(self, stack):
+        diff = stack.jj("diff", "--git", "a.txt")
+        assert stack.call(stack.cli.absorb_interactive, diff) == (True, "")
+        assert stack.jj("file", "show", "-r", "@--", "a.txt") == "one\ntwo\nthree\n"
+        assert stack.files("@") == ["c.txt"]
+
+    def test_interactive_discard(self, stack):
+        diff = stack.jj("diff", "--git", "a.txt")
+        assert stack.call(stack.cli.restore_interactive, diff) == (True, "")
+        assert stack.read("a.txt") == "one\ntwo\n"
+        assert stack.files("@") == ["c.txt"]
+
+    def test_rebase_modes(self, stack):
+        top, middle = stack.change_id("@"), stack.change_id("@-")
+        result = stack.call(
+            stack.cli.rebase_flexible, "revision", top, "before", middle
+        )
+        assert result == (True, "")
+        assert stack.change_id(f"{middle}-") == top
+        assert stack.call(stack.cli.rebase_insert_after, top, middle) == (True, "")
+        assert stack.change_id(f"{top}-") == middle
+
+    def test_duplicate_revert_and_parallelize(self, stack):
+        assert stack.call(stack.cli.duplicate, revision="@-") == (True, "")
+        assert stack.call(stack.cli.revert, "@-") == (True, "")
+        assert "middle" in stack.show("@+")
+        top, middle = stack.change_id("@"), stack.change_id("@-")
+        assert stack.call(stack.cli.parallelize, [middle, top]) == (True, "")
+        assert stack.show(f"{top}-") == stack.show(f"{middle}-") == "base\n"
+
+
+class TestConflicts:
+    """Conflict queries."""
+
+    def test_conflicted_change_is_listed(self, repo):
+        repo.commit("base", a="base\n")
+        repo.commit("left", a="left\n")
+        repo.jj("new", "root()+")
+        repo.write("a.txt", "right\n")
+        repo.jj("describe", "-m", "right")
+        repo.jj("rebase", "-r", "@", "-d", "description('left*')")
+
+        current, conflicted = repo.call(repo.cli.get_status_info)
+        assert current.has_conflict
+        assert [c.change_id for c in conflicted] == [current.change_id]
+        ok, files = repo.call(repo.cli.resolve_list)
+        assert ok
+        assert [f.path for f in files] == ["a.txt"]
+        assert "2-sided conflict" in files[0].description
+
+    def test_no_conflicts(self, stack):
+        assert stack.call(stack.cli.resolve_list) == (True, [])
+
+
+class TestOperations:
+    """Operation log, undo and workspaces."""
+
+    def test_restore_an_operation(self, stack):
+        before = stack.call(stack.cli.op_log)[0]
+        assert before.is_current
+        stack.jj("describe", "-m", "changed")
+        assert stack.call(stack.cli.op_restore, before.op_id) == (True, "")
+        assert stack.show("@") == "top\n\nbody\n"
+
+    def test_new_workspace_shares_the_parents(self, stack, tmp_path):
+        assert stack.call(stack.cli.workspace_add, str(tmp_path / "ws2")) == (True, "")
+        assert stack.change_id("ws2@-") == stack.change_id("@-")
+        workspaces = stack.call(stack.cli.workspace_list)
+        assert [w.name for w in workspaces] == ["default", "ws2"]
+        assert stack.call(stack.cli.workspace_forget, ["ws2"]) == (True, "")
+
+    def test_undo_of_another_workspace_needs_permission(self, stack, tmp_path):
+        other = tmp_path / "ws2"
+        stack.jj("workspace", "add", str(other))
+        stack.jj("describe", "-m", "elsewhere", cwd=other)
+        ok, error = stack.call(stack.cli.undo)
+        assert not ok
+        assert jj_cli.is_cross_workspace_refusal(error)
+        result = stack.call(stack.cli.undo, allow_cross_workspace=True)
+        assert result == (True, "")
+
+    def test_run_leaves_the_change_alone(self, stack):
+        before = stack.show("@", "commit_id")
+        command = ["sh", "-c", "test -f c.txt && echo x > new.txt"]
+        assert stack.call(stack.cli.run_in_revision, command, "@").success
+        assert not stack.call(stack.cli.run_in_revision, command, "@-").success
+        assert stack.show("@", "commit_id") == before
+
+
+class TestPush:
+    """Pushes to a local bare repository."""
+
+    @pytest.fixture
+    def remote(self, stack, tmp_path):
+        path = tmp_path / "remote.git"
+        subprocess.run(["git", "init", "-q", "--bare", str(path)], check=True)
+        stack.jj("git", "remote", "add", "origin", str(path))
+        stack.jj("bookmark", "create", "main", "-r", "@--")
+        stack.jj("git", "push", "--bookmark", "main")
+        stack.jj("bookmark", "move", "main", "--to", "@-")
+        return path
+
+    @staticmethod
+    def pushed(remote):
+        """Return the subject of the remote's main branch."""
+        return subprocess.check_output(
+            ["git", "-C", str(remote), "log", "-1", "--format=%s", "main"],
+            universal_newlines=True,
+        ).strip()
+
+    def test_push(self, stack, remote):
+        ok, message = stack.call(stack.cli.git_push)
+        assert ok
+        assert message == "Changes to push to origin:"
+        assert self.pushed(remote) == "middle"
+
+    def test_confirmation(self, stack, remote):
+        stack.jj("config", "set", "--repo", "git.confirm-before-push", "always")
+        ok, message = stack.call(stack.cli.git_push)
+        assert not ok
+        assert jj_cli.is_push_unconfirmed(message)
+        assert len(jj_cli.pending_push_changes(message)) == 2
+        assert self.pushed(remote) == "base"
+
+        ok, _ = stack.call(stack.cli.git_push, confirmed=True)
+        assert ok
+        assert self.pushed(remote) == "middle"
+
+    def test_push_change_reports_the_bookmark(self, stack, remote):
+        ok, error, bookmark, _ = stack.call(stack.cli.git_push_change, "@")
+        assert ok, error
+        assert bookmark == stack.show("@", '"push-" ++ change_id.short()')
