@@ -1,5 +1,5 @@
 {
-    // Path to jj executable. Set to null to auto-detect from PATH.
+    // Path to jj executable, which can start with ~. Set to null to auto-detect from PATH.
     "jj_path": null,
     // Enable status bar with current change ID and description.
     "status_bar_enabled": true,

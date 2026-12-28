@@ -261,9 +261,14 @@ class JJCli:
         'committer.timestamp().ago() ++ "\\n"'
     )
 
-    def __init__(self, repo_root, jj_path=None):
+    def __init__(self, repo_root):
         self.repo_root = repo_root
-        self.jj_path = jj_path or "jj"
+
+    @property
+    def jj_path(self):
+        """The jj executable; read on each use, so that changes take effect."""
+        settings = sublime.load_settings("Jujutsu.sublime-settings")
+        return os.path.expanduser(settings.get("jj_path") or "jj")
 
     # Default timeout for jj commands, in seconds
     DEFAULT_TIMEOUT = 30
