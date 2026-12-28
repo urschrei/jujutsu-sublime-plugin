@@ -629,6 +629,15 @@ class TestPush:
         assert ok
         assert self.pushed(remote) == "middle"
 
+    def test_refs_that_differ_from_the_remote_are_listed_once(self, stack, remote):
+        bookmarks = stack.call(stack.cli.bookmark_list)
+        assert [(b.name, b.change_id) for b in bookmarks] == [
+            ("main", stack.change_id("@-"))
+        ]
+        stack.call(stack.cli.bookmark_delete, ["main"])
+        bookmarks = stack.call(stack.cli.bookmark_list)
+        assert [(b.name, b.change_id) for b in bookmarks] == [("main", "(deleted)")]
+
     def test_push_change_reports_the_bookmark(self, stack, remote):
         ok, error, bookmark, _ = stack.call(stack.cli.git_push_change, "@")
         assert ok, error
