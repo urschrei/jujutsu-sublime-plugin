@@ -57,6 +57,24 @@ def build_change_quick_panel_item(
     )
 
 
+def confirm_action(window, trigger, details, placeholder, on_confirm, on_cancel):
+    """Ask for confirmation of an action in a quick panel."""
+    items = [
+        sublime.QuickPanelItem(trigger=trigger, details=details, kind=KIND_ACTION),
+        sublime.QuickPanelItem(
+            trigger="Cancel", details="Change nothing", kind=KIND_ACTION
+        ),
+    ]
+
+    def on_select(idx):
+        if idx == 0:
+            on_confirm()
+        else:
+            on_cancel()
+
+    window.show_quick_panel(items, on_select, placeholder=placeholder)
+
+
 def refresh_all_views(window):
     """Refresh status bar for all views in a window."""
     for view in window.views():

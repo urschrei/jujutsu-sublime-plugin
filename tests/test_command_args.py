@@ -1,6 +1,6 @@
 """Tests for CLI argument building."""
 
-from core.jj_cli import JJCli
+from core.jj_cli import JJCli, is_cross_workspace_refusal
 
 
 class TestSquashFlexible:
@@ -731,3 +731,40 @@ class TestHoverDataQueries:
             "-T",
             "description",
         ]
+
+
+class TestUndo:
+    """Tests for undo argument building and refusal detection."""
+
+    def setup_method(self):
+        """Set up test fixtures."""
+        self.cli = JJCli("/tmp/fake-repo")
+        self.captured_args = None
+
+        def capture_run_async(args, callback, **kwargs):
+            self.captured_args = args
+
+        self.cli.run_async = capture_run_async
+
+    def test_default_undo(self):
+        """Undo does not cross workspaces by default."""
+        self.cli.undo(callback=lambda *args: None)
+        assert self.captured_args == ["undo"]
+
+    def test_allow_cross_workspace(self):
+        """The flag is appended when requested."""
+        self.cli.undo(callback=lambda *args: None, allow_cross_workspace=True)
+        assert self.captured_args == ["undo", "--allow-cross-workspace"]
+
+    def test_refusal_is_detected(self):
+        """The jj 0.48 refusal message is recognised."""
+        error = (
+            "Error: Refusing to undo operation 067d4f666d46 because it was "
+            "performed in workspace ws2\n"
+            "Hint: Use `--allow-cross-workspace` to undo it anyway"
+        )
+        assert is_cross_workspace_refusal(error)
+
+    def test_other_errors_are_not_refusals(self):
+        """Unrelated undo failures are not offered a retry."""
+        assert not is_cross_workspace_refusal("Error: Cannot undo root operation")

@@ -1,10 +1,12 @@
 """Quick commands for jj operations."""
 
+import html
 import webbrowser
 
 import sublime
 
 from ..core.formatting import format_change_details
+from ..core.jj_cli import is_cross_workspace_refusal
 from .base import JjWindowCommand
 from .helpers import (  # noqa: F401 (re-exported for backwards compatibility)
     DEFAULT_LOG_LIMIT,
@@ -14,6 +16,7 @@ from .helpers import (  # noqa: F401 (re-exported for backwards compatibility)
     KIND_WORKING_COPY,
     build_change_annotations,
     build_change_quick_panel_item,
+    confirm_action,
     refresh_all_views,
 )
 
@@ -799,21 +802,38 @@ class JjAbandonCommand(JjWindowCommand):
 
 
 class JjUndoCommand(JjWindowCommand):
-    """Undo last jj operation."""
+    """Undo last jj operation.
+
+    If the operation was performed in another workspace, offers a
+    confirmed retry with --allow-cross-workspace.
+    """
 
     def run(self):
         cli = self.get_cli()
         if cli is None:
             return
 
+        self.cli = cli
+        self._undo()
+
+    def _undo(self, allow_cross_workspace=False):
         def on_result(success, error):
             if success:
                 self.show_status("Undo successful")
                 refresh_all_views(self.window)
+            elif not allow_cross_workspace and is_cross_workspace_refusal(error):
+                confirm_action(
+                    self.window,
+                    trigger="Undo the operation from the other workspace",
+                    details=html.escape(error.strip().split("\n")[0]),
+                    placeholder="The last operation came from another workspace. Undo it?",
+                    on_confirm=lambda: self._undo(allow_cross_workspace=True),
+                    on_cancel=lambda: self.show_status("Undo cancelled"),
+                )
             else:
                 self.show_error(f"Failed to undo: {error}")
 
-        cli.undo(on_result)
+        self.cli.undo(on_result, allow_cross_workspace=allow_cross_workspace)
 
 
 class JjGitFetchCommand(JjWindowCommand):
