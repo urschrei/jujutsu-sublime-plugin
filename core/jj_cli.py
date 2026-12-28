@@ -1222,9 +1222,16 @@ exit 0
 
         _get_executor().submit(execute)
 
-    def split_with_diff(self, diff_content, callback):
-        """Split current change using diff content to select first part."""
-        self._run_with_diff_editor(diff_content, ["split"], callback)
+    def split_with_diff(self, diff_content, message, callback):
+        """Split current change using diff content to select first part.
+
+        The message describes the selected changes; the remaining changes
+        keep the original description. It is always passed, because jj
+        opens a text editor without it.
+        """
+        self._run_with_diff_editor(
+            diff_content, ["split", f"--message={message}"], callback
+        )
 
     def absorb_interactive(self, diff_content, callback, from_rev=None):
         """Absorb selected changes into ancestor commits.

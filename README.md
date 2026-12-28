@@ -42,7 +42,7 @@ All commands are available via the command palette (Ctrl+Shift+P / Cmd+Shift+P) 
 | **JJ: New Change** | Create a new change (optionally with a message) |
 | **JJ: Describe** | Set or update the description of the current change |
 | **JJ: Commit** | Commit current change (describe + new) |
-| **JJ: Split Change** | Interactively split the current change (select hunks/lines for first commit) |
+| **JJ: Split Change** | Interactively split the current change (select hunks/lines for first commit, then describe it; the rest keeps the original description) |
 | **JJ: Abandon Change** | Abandon the current change (with confirmation) |
 | **JJ: Undo Last Operation** | Undo the last jj operation (asks first if it was performed in another workspace) |
 | **JJ: Fix (Run Formatters)** | Run configured formatters (`fix.tools`) over the mutable stack; only modified lines are formatted |
