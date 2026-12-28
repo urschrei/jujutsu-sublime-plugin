@@ -139,6 +139,11 @@ def _make_success_callback(callback):
     return on_result
 
 
+def is_cross_workspace_refusal(error):
+    """Check whether jj undo refused an operation from another workspace."""
+    return "Refusing to undo" in error and "performed in workspace" in error
+
+
 def _get_executor() -> ThreadPoolExecutor:
     """Get or create the thread pool executor."""
     global _executor
@@ -727,9 +732,16 @@ class JJCli:
             args.append(revision)
         self.run_async(args, _make_success_callback(callback))
 
-    def undo(self, callback):
-        """Undo last operation."""
-        self.run_async(["undo"], _make_success_callback(callback))
+    def undo(self, callback, allow_cross_workspace=False):
+        """Undo last operation.
+
+        From jj 0.46, an operation performed in another workspace is only
+        undone with allow_cross_workspace.
+        """
+        args = ["undo"]
+        if allow_cross_workspace:
+            args.append("--allow-cross-workspace")
+        self.run_async(args, _make_success_callback(callback))
 
     def edit(self, revision, callback):
         """Edit (checkout) a specific revision."""
