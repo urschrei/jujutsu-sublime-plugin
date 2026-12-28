@@ -101,6 +101,8 @@ class WorkspaceInfo:
     name: str
     change_id: str
     description: str
+    path: str = ""  # Recorded directory; it may have been moved or deleted
+    is_current: bool = False
 
 
 @dataclass
@@ -1186,12 +1188,17 @@ class JJCli:
         'name ++ "|||" ++ '
         "target.change_id().short(8) ++ "
         'if(target.divergent(), "/" ++ target.change_offset()) ++ "|||" ++ '
+        'if(root, root) ++ "|||" ++ '
         "if(target.description(), target.description().first_line(), "
         '"(no description)") ++ "\\n"'
     )
 
     def workspace_list(self, callback):
-        """Get the list of workspaces with their working-copy targets."""
+        """Get the list of workspaces with their targets and directories.
+
+        Requires jj 0.40 or later.
+        """
+        current_path = os.path.realpath(self.repo_root)
 
         def on_result(result):
             if not result.success:
@@ -1202,13 +1209,16 @@ class JJCli:
             for line in result.stdout.strip().split("\n"):
                 if not line:
                     continue
-                parts = line.split(self.FIELD_SEP)
-                if len(parts) >= 3:
+                parts = line.split(self.FIELD_SEP, 3)
+                if len(parts) == 4:
+                    name, change_id, path, description = parts
                     workspaces.append(
                         WorkspaceInfo(
-                            name=parts[0],
-                            change_id=parts[1],
-                            description=parts[2],
+                            name=name,
+                            change_id=change_id,
+                            description=description,
+                            path=path,
+                            is_current=os.path.realpath(path) == current_path,
                         )
                     )
             callback(workspaces)

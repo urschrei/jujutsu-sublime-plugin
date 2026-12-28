@@ -1,5 +1,6 @@
 """Workspace management commands."""
 
+import html
 import os
 
 import sublime
@@ -9,12 +10,39 @@ from .base import JjWindowCommand
 from .helpers import KIND_ACTION, KIND_WORKING_COPY, refresh_all_views
 
 
-class JjWorkspaceListCommand(JjWindowCommand):
-    """List workspaces; selecting one shows its working-copy diff.
+def open_workspace_window(path):
+    """Focus the window that has the directory open, or open a new one."""
+    real_path = os.path.realpath(path)
+    for window in sublime.windows():
+        if real_path in (os.path.realpath(folder) for folder in window.folders()):
+            window.bring_to_front()
+            return
 
-    jj does not record workspace paths (workspaces can be moved), so the
-    list cannot open other workspaces' directories.
-    """
+    sublime.run_command("new_window")
+    sublime.active_window().set_project_data({"folders": [{"path": path}]})
+
+
+def build_workspace_quick_panel_item(workspace):
+    """Build a QuickPanelItem for a workspace."""
+    annotation = ""
+    if workspace.is_current:
+        annotation = "current"
+    elif not os.path.isdir(workspace.path):
+        annotation = "directory not found"
+
+    return sublime.QuickPanelItem(
+        trigger=f"{workspace.name}@",
+        details=[
+            html.escape(f"{workspace.change_id}: {workspace.description}"),
+            html.escape(workspace.path),
+        ],
+        annotation=annotation,
+        kind=KIND_WORKING_COPY,
+    )
+
+
+class JjWorkspaceListCommand(JjWindowCommand):
+    """List workspaces; open the selected one or show its diff."""
 
     def run(self):
         cli = self.get_cli()
@@ -23,53 +51,57 @@ class JjWorkspaceListCommand(JjWindowCommand):
 
         self.cli = cli
 
-        def on_current(current):
-            current_id = current.change_id if current else None
+        def on_workspaces(workspaces):
+            if not workspaces:
+                self.show_error("Could not list workspaces")
+                return
 
-            def on_workspaces(workspaces):
-                if not workspaces:
-                    self.show_error("Could not list workspaces")
-                    return
+            self.window.show_quick_panel(
+                [build_workspace_quick_panel_item(ws) for ws in workspaces],
+                lambda idx: self._select_action(workspaces[idx]) if idx >= 0 else None,
+                placeholder="Workspaces",
+            )
 
-                items = [
-                    sublime.QuickPanelItem(
-                        trigger=f"{ws.name}@",
-                        details=f"{ws.change_id}: {ws.description}",
-                        annotation="current" if ws.change_id == current_id else "",
-                        kind=KIND_WORKING_COPY,
-                    )
-                    for ws in workspaces
-                ]
+        cli.workspace_list(on_workspaces)
 
-                def on_select(idx):
-                    if idx < 0:
-                        return
-                    selected = workspaces[idx]
+    def _select_action(self, workspace):
+        """Offer to open the workspace, unless it is open or missing."""
+        if workspace.is_current or not os.path.isdir(workspace.path):
+            self._show_diff(workspace)
+            return
 
-                    def on_diff(success, text_or_error):
-                        if not success:
-                            self.show_error(f"Failed to get diff: {text_or_error}")
-                            return
-                        content = (
-                            text_or_error.strip() or "(no changes in this working copy)"
-                        )
-                        show_diff_view(
-                            self.window,
-                            f"JJ Diff: {selected.name}@",
-                            content + "\n",
-                        )
+        items = [
+            sublime.QuickPanelItem(
+                trigger="Open in its own window",
+                details=html.escape(workspace.path),
+                kind=KIND_ACTION,
+            ),
+            sublime.QuickPanelItem(
+                trigger="Show working-copy diff",
+                details=html.escape(f"{workspace.change_id}: {workspace.description}"),
+                kind=KIND_ACTION,
+            ),
+        ]
 
-                    self.cli.get_diff_raw(on_diff, revision=selected.change_id)
+        def on_select(idx):
+            if idx == 0:
+                open_workspace_window(workspace.path)
+            elif idx == 1:
+                self._show_diff(workspace)
 
-                self.window.show_quick_panel(
-                    items,
-                    on_select,
-                    placeholder="Workspaces (select to view working-copy diff)",
-                )
+        self.window.show_quick_panel(
+            items, on_select, placeholder=f"Workspace {workspace.name}"
+        )
 
-            self.cli.workspace_list(on_workspaces)
+    def _show_diff(self, workspace):
+        def on_diff(success, text_or_error):
+            if not success:
+                self.show_error(f"Failed to get diff: {text_or_error}")
+                return
+            content = text_or_error.strip() or "(no changes in this working copy)"
+            show_diff_view(self.window, f"JJ Diff: {workspace.name}@", content + "\n")
 
-        cli.get_current_change(on_current)
+        self.cli.get_diff_raw(on_diff, revision=workspace.change_id)
 
 
 class JjWorkspaceAddCommand(JjWindowCommand):
@@ -109,16 +141,10 @@ class JjWorkspaceAddCommand(JjWindowCommand):
 
             self.show_status(f"Workspace created at {path}")
             refresh_all_views(self.window)
-            self._open_window(path)
+            open_workspace_window(path)
 
         # The workspace name defaults to the directory basename
         self.cli.workspace_add(path, on_result)
-
-    def _open_window(self, path):
-        """Open the new workspace in a new Sublime window."""
-        sublime.run_command("new_window")
-        new_window = sublime.active_window()
-        new_window.set_project_data({"folders": [{"path": path}]})
 
 
 class JjWorkspaceForgetCommand(JjWindowCommand):
